@@ -50,6 +50,7 @@ interface TmdbDetailRaw extends TmdbListItem {
   number_of_episodes?: number | null;
   genres?: { id: number; name: string }[];
   status?: string | null;
+  vote_count?: number | null;
   "watch/providers"?: {
     results?: Record<string, TmdbRegionProvidersRaw>;
   };
@@ -435,6 +436,10 @@ export class TmdbProvider implements StreamingProvider {
         episodeCount: data.number_of_episodes ?? null,
         genres: (data.genres ?? []).map((g) => g.name),
         status: data.status ?? null,
+        voteCount:
+          typeof data.vote_count === "number" && data.vote_count > 0
+            ? data.vote_count
+            : null,
         availability,
       };
     } catch {

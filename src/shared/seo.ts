@@ -216,14 +216,16 @@ export function buildTitleJsonLd(title: TitleDetail) {
     ...(title.mediaType === "tv" && title.seasonCount
       ? { numberOfSeasons: title.seasonCount }
       : {}),
-    ...(title.rating !== null
+    ...(title.rating !== null &&
+    typeof title.voteCount === "number" &&
+    title.voteCount > 0
       ? {
           aggregateRating: {
             "@type": "AggregateRating",
             ratingValue: title.rating,
             bestRating: 10,
             worstRating: 0,
-            ratingCount: 100,
+            ratingCount: title.voteCount,
           },
         }
       : {}),

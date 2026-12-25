@@ -7,17 +7,38 @@ interface RateBucket {
 
 const buckets = new Map<string, RateBucket>();
 
+function pruneExpiredBuckets(now: number, maxBuckets: number) {
+  for (const [key, bucket] of buckets) {
+    if (now > bucket.resetAt) {
+      buckets.delete(key);
+    }
+  }
+
+  // Hard cap: evict oldest entries if still over limit
+  while (buckets.size >= maxBuckets) {
+    const oldestKey = buckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    buckets.delete(oldestKey);
+  }
+}
+
 export function rateLimit(options?: {
   windowMs?: number;
   maxRequests?: number;
+  maxBuckets?: number;
 }): MiddlewareHandler {
   const windowMs = options?.windowMs ?? 60_000;
   const maxRequests = options?.maxRequests ?? 120;
+  const maxBuckets = options?.maxBuckets ?? 5000;
 
   return async (c, next) => {
     const forwarded = c.req.header("x-forwarded-for");
     const ip = forwarded?.split(",")[0]?.trim() || "local";
     const now = Date.now();
+
+    if (buckets.size >= maxBuckets || (buckets.size > 500 && buckets.size % 100 === 0)) {
+      pruneExpiredBuckets(now, maxBuckets);
+    }
 
     let bucket = buckets.get(ip);
     if (!bucket || now > bucket.resetAt) {
