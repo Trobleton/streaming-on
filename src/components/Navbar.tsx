@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -29,6 +29,17 @@ export function Navbar() {
   const { region, setRegion } = useRegion();
 
   const [servicesOpen, setServicesOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const next = window.scrollY > 12;
+      setScrolled((prev) => (prev === next ? prev : next));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const unwatchedCount = hydrated
     ? watchlist.filter((item) => !item.watched).length
@@ -43,7 +54,14 @@ export function Navbar() {
 
   return (
     <>
-      <header className="relative z-40 mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div
+        className={`sticky top-0 z-40 w-full border-b transition-[background-color,border-color] duration-200 ${
+          scrolled
+            ? "border-white/[0.08] bg-[#0D1117]/92"
+            : "border-transparent bg-transparent"
+        }`}
+      >
+        <header className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         {/* Left: Brand */}
         <Link
           href="/"
@@ -157,7 +175,8 @@ export function Navbar() {
             <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[#CBD5E1]" />
           </label>
         </div>
-      </header>
+        </header>
+      </div>
 
       <ServicesDrawer open={servicesOpen} onOpenChange={setServicesOpen} />
     </>
