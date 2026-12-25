@@ -130,7 +130,7 @@ export function SearchBar({
               key={option.value}
               type="button"
               onClick={() => onMediaFilterChange(option.value)}
-              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:flex-none ${
+              className={`flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:flex-none ${
                 mediaFilter === option.value
                   ? "bg-[#38BDF8] text-[#0B0F16] shadow-sm"
                   : "text-[#CBD5E1] hover:text-[#F1F5F9]"

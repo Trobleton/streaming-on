@@ -69,13 +69,11 @@ export function HomeClient({
     }
   }, [debouncedQuery, mediaFilter, navigateToSearch]);
 
-  // Seed default SSR payload into client cache once so switching back to All/US/none is instant
-  useEffect(() => {
+  // Always refresh the default SSR cache entry so a redeploy with TMDB_API_KEY
+  // immediately replaces any stale demo payload saved in sessionStorage
+  useLayoutEffect(() => {
     const defaultKey = "home:all:US:";
-    if (
-      !getClientCache<HomeFeedResponse>(defaultKey) &&
-      initialSections.length > 0
-    ) {
+    if (initialSections.length > 0) {
       setClientCache<HomeFeedResponse>(
         defaultKey,
         {
@@ -94,18 +92,18 @@ export function HomeClient({
   useLayoutEffect(() => {
     if (!hydrated) return;
     const cached = getClientCache<HomeFeedResponse>(homeCacheKey);
-    if (cached) {
+    if (cached && !(cached.source === "demo" && initialSource === "tmdb")) {
       setFeatured(cached.featured);
       setSections(cached.sections);
       setSource(cached.source);
     }
-  }, [homeCacheKey, hydrated]);
+  }, [homeCacheKey, hydrated, initialSource]);
 
   useEffect(() => {
     if (!hydrated) return;
 
     const cachedHome = getClientCache<HomeFeedResponse>(homeCacheKey);
-    if (cachedHome) {
+    if (cachedHome && !(cachedHome.source === "demo" && initialSource === "tmdb")) {
       setFeatured(cachedHome.featured);
       setSections(cachedHome.sections);
       setSource(cachedHome.source);
