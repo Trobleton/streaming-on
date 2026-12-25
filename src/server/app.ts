@@ -7,6 +7,8 @@ import {
   SearchFilterTypeSchema,
   SUPPORTED_REGIONS,
   TrendingWindowSchema,
+  type AvailabilitySnippet,
+  type BatchAvailabilityResponse,
   type HomeFeedResponse,
   type SearchResponse,
   type TitleDetailResponse,
@@ -226,6 +228,83 @@ apiApp.get("/v1/trending", async (c) => {
 
   await cacheStore.set(cacheKey, payload, CACHE_TTL.TRENDING);
   c.header("X-Cache", "MISS");
+  return c.json(payload);
+});
+
+apiApp.get("/v1/availability", async (c) => {
+  const regionResult = RegionCodeSchema.safeParse(
+    (c.req.query("region") ?? "US").toUpperCase()
+  );
+  if (!regionResult.success) {
+    return c.json({ error: "Unsupported region code." }, 400);
+  }
+
+  const rawItems = (c.req.query("items") ?? "").trim();
+  const parsedItems: { key: string; type: "movie" | "tv"; id: number }[] = [];
+  const seen = new Set<string>();
+
+  if (rawItems) {
+    for (const part of rawItems.split(",")) {
+      const [rawType, rawId] = part.trim().split(":");
+      const typeRes = MediaTypeSchema.safeParse(rawType);
+      const id = Number(rawId);
+      if (!typeRes.success || !Number.isInteger(id) || id <= 0) continue;
+      const key = `${typeRes.data}:${id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      parsedItems.push({ key, type: typeRes.data, id });
+      if (parsedItems.length >= 24) break;
+    }
+  }
+
+  const provider = getStreamingProvider();
+  c.header("X-Data-Source", provider.name);
+  c.header(
+    "Cache-Control",
+    "public, s-maxage=3600, stale-while-revalidate=86400"
+  );
+
+  const items: Record<string, AvailabilitySnippet> = {};
+
+  await Promise.all(
+    parsedItems.map(async ({ key, type, id }) => {
+      const cacheKey = `title:${provider.name}:${type}:${id}:${regionResult.data}`;
+      let detail = (await cacheStore.get<TitleDetailResponse>(cacheKey))?.title;
+
+      if (!detail) {
+        const fetched = await provider.getTitleDetail({
+          type,
+          id,
+          region: regionResult.data,
+        });
+        if (fetched) {
+          detail = fetched;
+          await cacheStore.set(
+            cacheKey,
+            { source: provider.name, title: fetched } satisfies TitleDetailResponse,
+            CACHE_TTL.TITLE_DETAIL
+          );
+        }
+      }
+
+      if (detail) {
+        items[key] = {
+          stream: detail.availability.stream,
+          free: detail.availability.free,
+          hasRentOrBuy:
+            detail.availability.rent.length > 0 ||
+            detail.availability.buy.length > 0,
+        };
+      }
+    })
+  );
+
+  const payload: BatchAvailabilityResponse = {
+    region: regionResult.data,
+    source: provider.name,
+    items,
+  };
+
   return c.json(payload);
 });
 
