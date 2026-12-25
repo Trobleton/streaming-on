@@ -61,67 +61,37 @@ export function TitleDetailSkeleton() {
                 : "Back to Discover"}
           </TransitionLink>
 
-          <div className="mt-5 grid gap-6 md:mt-6 md:grid-cols-[240px_1fr] md:gap-8">
-            {/* Poster + mobile header */}
-            <div className="flex items-start gap-4 md:block">
-              <div
-                ref={posterRef}
-                className="relative aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-xl border border-[#253041] bg-[#151B24] shadow-2xl sm:w-36 md:w-full"
-              >
-                {posterUrl ? (
-                  <Image
-                    src={posterUrl}
-                    alt={transitionPreview?.title ?? ""}
-                    fill
-                    priority
-                    sizes="(max-width: 768px) 144px, 240px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
-                    {transitionPreview?.mediaType === "tv" ? (
-                      <Tv className="h-8 w-8 opacity-40" />
-                    ) : (
-                      <Film className="h-8 w-8 opacity-40" />
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex min-w-0 flex-1 flex-col md:hidden">
-                {transitionPreview ? (
-                  <>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
-                      <span className="rounded-md border border-[#253041] bg-[#151B24] px-2 py-0.5 text-[#F1F5F9]">
-                        {transitionPreview.mediaType === "movie"
-                          ? "Movie"
-                          : "TV"}
-                      </span>
-                      {transitionPreview.year && (
-                        <span>{transitionPreview.year}</span>
-                      )}
-                      {transitionPreview.rating != null && (
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#F1F5F9]">
-                          <Star className="h-3 w-3 fill-[#FBBF24] text-[#FBBF24]" />
-                          {transitionPreview.rating.toFixed(1)}
-                        </span>
-                      )}
-                    </div>
-                    <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight text-[#F1F5F9]">
-                      {transitionPreview.title}
-                    </h1>
-                  </>
-                ) : (
-                  <div className="h-8 w-44 animate-pulse rounded-lg bg-[#1C2432]" />
-                )}
-              </div>
+          <div className="mt-5 grid grid-cols-[112px_1fr] items-start gap-x-4 gap-y-4 sm:grid-cols-[144px_1fr] sm:gap-x-6 md:mt-6 md:grid-cols-[240px_1fr] md:gap-x-8 md:gap-y-0">
+            {/* Poster */}
+            <div
+              ref={posterRef}
+              className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-[#253041] bg-[#151B24] shadow-2xl md:row-span-2"
+            >
+              {posterUrl ? (
+                <Image
+                  src={posterUrl}
+                  alt={transitionPreview?.title ?? ""}
+                  fill
+                  priority
+                  sizes="(max-width: 640px) 112px, (max-width: 768px) 144px, 240px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
+                  {transitionPreview?.mediaType === "tv" ? (
+                    <Tv className="h-8 w-8 opacity-40" />
+                  ) : (
+                    <Film className="h-8 w-8 opacity-40" />
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Metadata + synopsis (instant when navigated from home/search) */}
-            <div className="animate-content-fade flex flex-col justify-center">
+            {/* Single Header Block */}
+            <div className="animate-content-fade flex min-w-0 flex-col justify-center self-center md:self-end">
               {transitionPreview ? (
                 <>
-                  <div className="hidden flex-wrap items-center gap-2 text-xs font-medium text-[#94A3B8] md:flex">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#94A3B8]">
                     <span className="rounded-md border border-[#253041] bg-[#151B24] px-2 py-0.5 text-[#F1F5F9]">
                       {transitionPreview.mediaType === "movie"
                         ? "Movie"
@@ -138,21 +108,22 @@ export function TitleDetailSkeleton() {
                     )}
                     <span className="h-4 w-16 animate-pulse rounded bg-[#1C2432]" />
                   </div>
-                  <h1 className="mt-3 hidden text-3xl font-bold tracking-tight text-[#F1F5F9] sm:text-4xl md:block">
+                  <h1 className="mt-2.5 text-2xl font-bold leading-tight tracking-tight text-[#F1F5F9] sm:text-3xl md:mt-3 md:text-4xl">
                     {transitionPreview.title}
                   </h1>
                 </>
               ) : (
-                <div className="h-10 w-64 animate-pulse rounded-lg bg-[#1C2432]" />
+                <div className="h-9 w-56 animate-pulse rounded-lg bg-[#1C2432]" />
               )}
+            </div>
 
-              {/* Genre chips skeleton */}
-              <div className="mt-4 flex gap-2">
+            {/* Body (genres + overview + action button skeleton) */}
+            <div className="animate-content-fade col-span-2 flex flex-col md:col-span-1 md:col-start-2">
+              <div className="flex gap-2 md:mt-4">
                 <div className="h-6 w-20 animate-pulse rounded-full bg-[#1C2432]" />
                 <div className="h-6 w-24 animate-pulse rounded-full bg-[#1C2432]" />
               </div>
 
-              {/* Overview (real text if already known, otherwise shimmer) */}
               {transitionPreview?.overview ? (
                 <p className="mt-4 max-w-2xl text-sm leading-relaxed text-[#F1F5F9]/90 sm:text-base md:mt-5">
                   {transitionPreview.overview}
@@ -164,7 +135,6 @@ export function TitleDetailSkeleton() {
                 </div>
               )}
 
-              {/* Action button skeleton */}
               <div className="mt-6 flex gap-3">
                 <div className="h-10 w-40 animate-pulse rounded-lg bg-[#1C2432]" />
               </div>

@@ -140,67 +140,35 @@ export function TitleDetailClient({
                 : "Back to Discover"}
           </TransitionLink>
 
-          <div className="mt-5 grid gap-6 md:mt-6 md:grid-cols-[240px_1fr] md:gap-8">
-            {/* Poster: compact on mobile, full column on desktop */}
-            <div className="flex items-start gap-4 md:block">
-              <div
-                ref={posterRef}
-                className="relative aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-xl border border-[#253041] bg-[#151B24] shadow-2xl sm:w-36 md:w-full"
-              >
-                {posterUrl ? (
-                  <Image
-                    src={posterUrl}
-                    alt={title.title}
-                    fill
-                    priority
-                    sizes="(max-width: 768px) 144px, 240px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
-                    {title.mediaType === "movie" ? (
-                      <Film className="h-8 w-8 opacity-50" />
-                    ) : (
-                      <Tv className="h-8 w-8 opacity-50" />
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Mobile-only title & meta beside poster so Where to Watch stays above the fold */}
-              <div className="flex min-w-0 flex-1 flex-col md:hidden">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
-                  <span className="rounded-md border border-[#253041] bg-[#151B24] px-2 py-0.5 text-[#F1F5F9]">
-                    {title.mediaType === "movie" ? "Movie" : "TV"}
-                  </span>
-                  {title.year && <span>{title.year}</span>}
-                  {title.rating !== null && (
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#F1F5F9]">
-                      <Star className="h-3 w-3 fill-[#FBBF24] text-[#FBBF24]" />
-                      {title.rating.toFixed(1)}
-                    </span>
+          <div className="mt-5 grid grid-cols-[112px_1fr] items-start gap-x-4 gap-y-4 sm:grid-cols-[144px_1fr] sm:gap-x-6 md:mt-6 md:grid-cols-[240px_1fr] md:gap-x-8 md:gap-y-0">
+            {/* Poster: spans 2 rows on desktop, compact beside title on mobile */}
+            <div
+              ref={posterRef}
+              className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-[#253041] bg-[#151B24] shadow-2xl md:row-span-2"
+            >
+              {posterUrl ? (
+                <Image
+                  src={posterUrl}
+                  alt={title.title}
+                  fill
+                  priority
+                  sizes="(max-width: 640px) 112px, (max-width: 768px) 144px, 240px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
+                  {title.mediaType === "movie" ? (
+                    <Film className="h-8 w-8 opacity-50" />
+                  ) : (
+                    <Tv className="h-8 w-8 opacity-50" />
                   )}
                 </div>
-                <h1 className="mt-2 text-2xl font-bold leading-tight tracking-tight text-[#F1F5F9]">
-                  {title.title}
-                </h1>
-                {title.runtimeMinutes && (
-                  <span className="mt-1.5 inline-flex items-center gap-1 text-xs text-[#94A3B8]">
-                    <Clock className="h-3.5 w-3.5" />
-                    {title.runtimeMinutes} min
-                    {title.seasonCount
-                      ? ` · ${title.seasonCount} ${
-                          title.seasonCount === 1 ? "season" : "seasons"
-                        }`
-                      : ""}
-                  </span>
-                )}
-              </div>
+              )}
             </div>
 
-            {/* Metadata + actions */}
-            <div className="animate-content-fade flex flex-col justify-center">
-              <div className="hidden flex-wrap items-center gap-2 text-xs font-medium text-[#94A3B8] md:flex">
+            {/* Single Header Block (metadata + H1 + tagline) */}
+            <div className="animate-content-fade flex min-w-0 flex-col justify-center self-center md:self-end">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#94A3B8]">
                 <span className="rounded-md border border-[#253041] bg-[#151B24] px-2 py-0.5 text-[#F1F5F9]">
                   {title.mediaType === "movie" ? "Movie" : "TV Series"}
                 </span>
@@ -225,18 +193,21 @@ export function TitleDetailClient({
                 )}
               </div>
 
-              <h1 className="mt-3 hidden text-3xl font-bold tracking-tight text-[#F1F5F9] sm:text-4xl md:block">
+              <h1 className="mt-2.5 text-2xl font-bold leading-tight tracking-tight text-[#F1F5F9] sm:text-3xl md:mt-3 md:text-4xl">
                 {title.title}
               </h1>
 
               {title.tagline && (
-                <p className="text-sm italic text-[#94A3B8] md:mt-2">
+                <p className="mt-1.5 text-xs italic text-[#94A3B8] sm:text-sm md:mt-2">
                   {title.tagline}
                 </p>
               )}
+            </div>
 
+            {/* Genres + Overview + Actions: full-width on mobile, Column 2 on desktop */}
+            <div className="animate-content-fade col-span-2 flex flex-col md:col-span-1 md:col-start-2">
               {title.genres.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5 md:mt-4 md:gap-2">
+                <div className="flex flex-wrap gap-1.5 md:mt-4 md:gap-2">
                   {title.genres.map((genre) => (
                     <span
                       key={genre}
