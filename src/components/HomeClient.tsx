@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Check, Sparkles } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import {
+  getTmdbImageUrl,
   POPULAR_SERVICES,
   type HomeFeedResponse,
   type HomeSection,
@@ -14,6 +16,7 @@ import { FeaturedSpotlight } from "@/components/FeaturedSpotlight";
 import { PosterRail } from "@/components/PosterRail";
 import { useRegion, useServices } from "@/components/PreferencesProvider";
 import { SearchBar } from "@/components/SearchBar";
+import { ServicesDrawer } from "@/components/ServicesDrawer";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
@@ -40,6 +43,7 @@ export function HomeClient({
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 300);
   const [mediaFilter, setMediaFilter] = useState<SearchFilterType>("all");
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [featured, setFeatured] = useState<TitleSummary | null>(initialFeatured);
   const [sections, setSections] = useState<HomeSection[]>(initialSections);
@@ -231,29 +235,43 @@ export function HomeClient({
                     on your services&rdquo; row in {region}.
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {POPULAR_SERVICES.slice(0, 7).map((service) => {
-                    const active = selectedServiceIds.includes(service.id);
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {POPULAR_SERVICES.slice(0, 6).map((service) => {
+                    const logoUrl = getTmdbImageUrl(service.logoPath, "w185");
                     return (
                       <button
                         key={service.id}
                         type="button"
                         onClick={() => toggleService(service.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${
-                          active
-                            ? "border-[#34D399]/60 bg-[#34D399]/15 text-[#F1F5F9]"
-                            : "border-white/[0.08] bg-[#0B0F16]/85 text-[#CBD5E1] hover:border-[#38BDF8]/50 hover:text-[#F1F5F9]"
-                        }`}
+                        title={`Add ${service.name}`}
+                        aria-label={`Add ${service.name}`}
+                        className="group relative h-11 w-11 overflow-hidden rounded-xl border border-white/[0.12] bg-[#0B0F16] opacity-85 transition-all duration-150 hover:scale-105 hover:border-[#34D399]/70 hover:opacity-100 active:scale-95"
                       >
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: service.accentColor }}
-                        />
-                        {service.shortName}
-                        {active && <Check className="h-3 w-3 text-[#34D399]" />}
+                        {logoUrl ? (
+                          <Image
+                            src={logoUrl}
+                            alt={service.name}
+                            fill
+                            sizes="44px"
+                            className="object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-full w-full items-center justify-center text-xs font-bold text-[#F1F5F9]">
+                            {service.shortName.slice(0, 2)}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
+
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.05] px-3.5 text-xs font-semibold text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/50 hover:bg-white/[0.1] hover:text-[#F1F5F9]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    All services
+                  </button>
                 </div>
               </div>
             </SpotlightCard>
@@ -267,6 +285,8 @@ export function HomeClient({
           </div>
         </div>
       </div>
+
+      <ServicesDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
     </div>
   );
 }
