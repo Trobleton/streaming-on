@@ -71,14 +71,7 @@ export function FeaturedSpotlight({ titles }: FeaturedSpotlightProps) {
     const el = featuredPosterRef.current;
     if (!fromRect || !el) return;
 
-    el.style.visibility = "hidden";
-    const rafId = requestAnimationFrame(() => {
-      playFlipMorph(el, fromRect);
-    });
-    return () => {
-      cancelAnimationFrame(rafId);
-      el.style.visibility = "";
-    };
+    playFlipMorph(el, fromRect);
   }, [activeFeaturedInstance, consumeMorph]);
 
   if (!active) return null;

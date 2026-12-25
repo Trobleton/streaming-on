@@ -26,6 +26,7 @@ export interface TransitionPreview {
 }
 
 export interface MorphRect {
+  src?: string;
   left: number;
   top: number;
   width: number;
@@ -68,112 +69,96 @@ const ViewTransitionContext = createContext<ViewTransitionContextValue>({
   consumeMorph: () => null,
 });
 
-/**
- * Plays a silky GPU-accelerated FLIP morph using a temporary `position: fixed`
- * top-layer clone (`z-index: 9999`) so the poster always flies smoothly ABOVE
- * all page content and is never clipped by overflow containers.
- */
-export function playFlipMorph(el: HTMLElement, fromRect: MorphRect) {
-  if (typeof el.animate !== "function") return;
+interface PosterFlight {
+  key?: string;
+  target: HTMLElement;
+  cancel: () => void;
+}
 
-  const toRect = el.getBoundingClientRect();
-  if (toRect.width === 0 || toRect.height === 0) {
-    el.style.visibility = "";
+let flight: PosterFlight | null = null;
+
+export function playFlipMorph(
+  el: HTMLElement,
+  from: MorphRect | null,
+  key?: string
+) {
+  // The loading fallback can be replaced by the detail page during the flight.
+  if (!from) {
+    if (flight && key && flight.key === key) {
+      flight.target.style.visibility = "";
+      flight.target = el;
+      el.style.visibility = "hidden";
+    }
     return;
   }
 
-  const dx = fromRect.left - toRect.left;
-  const dy = fromRect.top - toRect.top;
-  const sx = fromRect.width / toRect.width;
-  const sy = fromRect.height / toRect.height;
+  flight?.cancel();
+  el.style.visibility = "";
+  if (
+    !from.src || !from.width || !from.height ||
+    typeof el.animate !== "function" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) return;
 
-  // Skip negligible movement
-  if (Math.abs(dx) < 2 && Math.abs(dy) < 2 && Math.abs(sx - 1) < 0.02) {
-    el.style.visibility = "";
-    return;
-  }
+  const flyer = document.createElement("img");
+  flyer.src = from.src;
+  flyer.alt = "";
+  Object.assign(flyer.style, {
+    position: "fixed",
+    left: from.left + "px",
+    top: from.top + "px",
+    width: from.width + "px",
+    height: from.height + "px",
+    maxWidth: "none",
+    objectFit: "cover",
+    borderRadius: "12px",
+    zIndex: "9999",
+    pointerEvents: "none",
+    transformOrigin: "top left",
+  });
 
-  const img = el.querySelector("img");
-  const imgSrc = img?.currentSrc || img?.src;
-
-  // Fallback to direct element animation if there is no poster image
-  if (!imgSrc) {
-    el.style.visibility = "";
-    el.animate(
-      [
-        {
-          transformOrigin: "top left",
-          transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
-        },
-        {
-          transformOrigin: "top left",
-          transform: "translate3d(0, 0, 0) scale(1, 1)",
-        },
-      ],
-      {
-        duration: 360,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-      }
-    );
-    return;
-  }
-
-  // Create a standalone GPU-composited flying poster at the top of the viewport
-  const flyer = document.createElement("div");
-  flyer.style.position = "fixed";
-  flyer.style.left = `${toRect.left}px`;
-  flyer.style.top = `${toRect.top}px`;
-  flyer.style.width = `${toRect.width}px`;
-  flyer.style.height = `${toRect.height}px`;
-  flyer.style.zIndex = "9999";
-  flyer.style.pointerEvents = "none";
-  flyer.style.borderRadius = "12px";
-  flyer.style.overflow = "hidden";
-  flyer.style.contain = "layout paint style";
-  flyer.style.boxShadow = "0 16px 32px rgba(0, 0, 0, 0.55)";
-  flyer.style.border = "1px solid rgba(255, 255, 255, 0.16)";
-  flyer.style.transformOrigin = "top left";
-  flyer.style.willChange = "transform";
-  flyer.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
-
-  const cloneImg = document.createElement("img");
-  cloneImg.src = imgSrc;
-  cloneImg.alt = "";
-  cloneImg.decoding = "sync";
-  cloneImg.style.width = "100%";
-  cloneImg.style.height = "100%";
-  cloneImg.style.objectFit = "cover";
-  cloneImg.style.display = "block";
-  flyer.appendChild(cloneImg);
-
+  let animation: Animation | undefined;
+  const current: PosterFlight = {
+    key,
+    target: el,
+    cancel() {
+      if (flight !== current) return;
+      flight = null;
+      animation?.cancel();
+      current.target.style.visibility = "";
+      flyer.remove();
+    },
+  };
+  flight = current;
   el.style.visibility = "hidden";
   document.body.appendChild(flyer);
 
-  // Start the compositor animation on the next paint frame so React's route commit doesn't steal frame 0
+  // Next restores scroll after child layout effects. Measure in viewport coordinates then.
   requestAnimationFrame(() => {
-    const anim = flyer.animate(
+    if (flight !== current) return;
+    const to = current.target.getBoundingClientRect();
+    if (!to.width || !to.height) return current.cancel();
+    const dx = to.left - from.left;
+    const dy = to.top - from.top;
+    const sx = to.width / from.width;
+    const sy = to.height / from.height;
+    animation = flyer.animate(
       [
-        {
-          transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
-        },
-        {
-          transform: "translate3d(0, 0, 0) scale(1, 1)",
-        },
+        { transform: "translate(0, 0) scale(1)" },
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
       ],
-      {
-        duration: 340,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-        fill: "forwards",
-      }
+      { duration: 380, easing: "cubic-bezier(0.25, 0.75, 0.25, 1)", fill: "forwards" }
     );
-
-    const cleanup = () => {
-      el.style.visibility = "";
-      flyer.remove();
+    animation.oncancel = current.cancel;
+    animation.onfinish = () => {
+      const image = current.target.querySelector("img");
+      if (!image || image.complete) return current.cancel();
+      const timeout = window.setTimeout(current.cancel, 800);
+      image.decode().catch(() => {}).finally(() => {
+        clearTimeout(timeout);
+        current.cancel();
+      });
     };
-
-    anim.onfinish = cleanup;
-    anim.oncancel = cleanup;
   });
 }
 
@@ -351,9 +336,12 @@ export function TransitionLink({
       return;
     }
 
+    flight?.cancel();
     const el = sourceRef?.current ?? e.currentTarget;
+    const image = el.querySelector("img");
     const domRect = el.getBoundingClientRect();
     const rect: MorphRect = {
+      src: image?.currentSrc || image?.src,
       left: domRect.left,
       top: domRect.top,
       width: domRect.width,

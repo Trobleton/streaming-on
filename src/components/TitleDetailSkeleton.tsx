@@ -18,8 +18,8 @@ export function TitleDetailSkeleton() {
   useLayoutEffect(() => {
     if (!lastPosterKey) return;
     const fromRect = consumeMorph("to-detail", lastPosterKey);
-    if (fromRect && posterRef.current) {
-      playFlipMorph(posterRef.current, fromRect);
+    if (posterRef.current) {
+      playFlipMorph(posterRef.current, fromRect, lastPosterKey);
     }
   }, [consumeMorph, lastPosterKey]);
 

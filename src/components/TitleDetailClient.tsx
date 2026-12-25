@@ -62,8 +62,8 @@ export function TitleDetailClient({
   useLayoutEffect(() => {
     const posterKey = `${initialTitle.mediaType}-${initialTitle.id}`;
     const fromRect = consumeMorph("to-detail", posterKey);
-    if (fromRect && posterRef.current) {
-      playFlipMorph(posterRef.current, fromRect);
+    if (posterRef.current) {
+      playFlipMorph(posterRef.current, fromRect, posterKey);
     }
   }, [consumeMorph, initialTitle.id, initialTitle.mediaType]);
 

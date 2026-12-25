@@ -53,14 +53,7 @@ export const TitleCard = memo(function TitleCard({
     const el = cardRef.current;
     if (!fromRect || !el) return;
 
-    el.style.visibility = "hidden";
-    const rafId = requestAnimationFrame(() => {
-      playFlipMorph(el, fromRect);
-    });
-    return () => {
-      cancelAnimationFrame(rafId);
-      el.style.visibility = "";
-    };
+    playFlipMorph(el, fromRect);
   }, [consumeMorph, instanceId]);
 
   const matchedMyServices =
