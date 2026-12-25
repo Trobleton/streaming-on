@@ -421,8 +421,16 @@ export class DemoProvider implements StreamingProvider {
       accessType: "buy" as const,
     }));
 
+    const recommendations = DEMO_CATALOG.filter(
+      (item) => !(item.id === found.id && item.mediaType === found.mediaType)
+    )
+      .slice(0, 8)
+      .map(toSummary);
+
     return {
       ...found,
+      trailerKey: null,
+      recommendations,
       availability: {
         region: params.region,
         link: `https://www.themoviedb.org/${found.mediaType}/${found.id}/watch`,

@@ -42,6 +42,13 @@ interface TmdbRegionProvidersRaw {
   buy?: TmdbProviderRaw[];
 }
 
+interface TmdbVideoRaw {
+  key: string;
+  site: string;
+  type: string;
+  official?: boolean;
+}
+
 interface TmdbDetailRaw extends TmdbListItem {
   tagline?: string | null;
   runtime?: number | null;
@@ -54,6 +61,23 @@ interface TmdbDetailRaw extends TmdbListItem {
   "watch/providers"?: {
     results?: Record<string, TmdbRegionProvidersRaw>;
   };
+  videos?: {
+    results?: TmdbVideoRaw[];
+  };
+  recommendations?: {
+    results?: TmdbListItem[];
+  };
+}
+
+function pickYoutubeTrailerKey(videos?: TmdbVideoRaw[]): string | null {
+  if (!videos || videos.length === 0) return null;
+  const yt = videos.filter((v) => v.site === "YouTube" && Boolean(v.key));
+  const best =
+    yt.find((v) => v.type === "Trailer" && v.official) ??
+    yt.find((v) => v.type === "Trailer") ??
+    yt.find((v) => v.type === "Teaser") ??
+    null;
+  return best?.key ?? null;
 }
 
 function extractYear(dateStr?: string): string | null {
@@ -456,7 +480,7 @@ export class TmdbProvider implements StreamingProvider {
         `/${params.type}/${params.id}`,
         {
           language: "en-US",
-          append_to_response: "watch/providers",
+          append_to_response: "watch/providers,recommendations,videos",
         }
       );
 
@@ -482,6 +506,11 @@ export class TmdbProvider implements StreamingProvider {
         buy,
       };
 
+      const recommendations = (data.recommendations?.results ?? [])
+        .map((item) => mapSummary(item, params.type))
+        .filter((item): item is TitleSummary => item !== null)
+        .slice(0, 12);
+
       return {
         ...summary,
         streamProviderIds: stream.map((p) => p.id),
@@ -496,6 +525,8 @@ export class TmdbProvider implements StreamingProvider {
           typeof data.vote_count === "number" && data.vote_count > 0
             ? data.vote_count
             : null,
+        trailerKey: pickYoutubeTrailerKey(data.videos?.results),
+        recommendations,
         availability,
       };
     } catch {

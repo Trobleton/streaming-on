@@ -9,6 +9,7 @@ import {
   Clock,
   Eye,
   Film,
+  Play,
   Star,
   Tv,
 } from "lucide-react";
@@ -18,11 +19,13 @@ import {
   type TitleDetail,
   type TitleDetailResponse,
 } from "@/shared/schemas";
+import { PosterRail } from "@/components/PosterRail";
 import {
   useRegion,
   useServices,
   useWatchlist,
 } from "@/components/PreferencesProvider";
+import { TrailerModal } from "@/components/TrailerModal";
 import {
   playFlipMorph,
   TransitionLink,
@@ -52,6 +55,7 @@ export function TitleDetailClient({
 
   const [title, setTitle] = useState<TitleDetail>(initialTitle);
   const [refreshingRegion, setRefreshingRegion] = useState(false);
+  const [trailerOpen, setTrailerOpen] = useState(false);
 
   // Play forward FLIP morph if the detail page mounted directly (e.g. prefetched hit)
   useLayoutEffect(() => {
@@ -224,6 +228,17 @@ export function TitleDetailClient({
               </p>
 
               <div className="mt-5 flex flex-wrap items-center gap-2.5 md:mt-6 md:gap-3">
+                {title.trailerKey && (
+                  <button
+                    type="button"
+                    onClick={() => setTrailerOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#38BDF8] px-4 py-2.5 text-sm font-semibold text-[#0B0F16] transition-colors hover:bg-[#7DD3FC]"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    Watch trailer
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() =>
@@ -287,6 +302,30 @@ export function TitleDetailClient({
           refreshingRegion={refreshingRegion}
         />
       </div>
+
+      {/* More Like This recommendations rail */}
+      {title.recommendations && title.recommendations.length > 0 && (
+        <div className="mx-auto max-w-6xl px-4 pb-10 sm:px-6">
+          <PosterRail
+            section={{
+              id: `rec-${title.mediaType}-${title.id}`,
+              title: "More like this",
+              subtitle: `Similar ${
+                title.mediaType === "movie" ? "movies" : "TV shows"
+              } you might enjoy`,
+              items: title.recommendations,
+            }}
+          />
+        </div>
+      )}
+
+      {trailerOpen && title.trailerKey && (
+        <TrailerModal
+          trailerKey={title.trailerKey}
+          title={title.title}
+          onClose={() => setTrailerOpen(false)}
+        />
+      )}
     </div>
   );
 }
