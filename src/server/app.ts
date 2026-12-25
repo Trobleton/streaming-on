@@ -15,6 +15,8 @@ import {
   type TrendingResponse,
 } from "@/shared/schemas";
 import { CACHE_TTL, cacheStore } from "./cache";
+import { getPostHogClient } from "./posthog";
+import { logToPostHog } from "./posthog-logs";
 import { getStreamingProvider } from "./providers";
 import { rateLimit } from "./rate-limit";
 
@@ -113,6 +115,12 @@ apiApp.get("/v1/search", async (c) => {
   };
 
   await cacheStore.set(cacheKey, payload, CACHE_TTL.SEARCH);
+  logToPostHog("INFO", "search completed", {
+    search_type: typeResult.data,
+    region: regionResult.data,
+    provider: provider.name,
+    result_count: results.length,
+  });
   c.header("X-Cache", "MISS");
   return c.json(payload);
 });
@@ -347,6 +355,11 @@ apiApp.get("/v1/titles/:type/:id", async (c) => {
   });
 
   if (!title) {
+    logToPostHog("WARN", "title not found", {
+      media_type: typeResult.data,
+      region: regionResult.data,
+      provider: provider.name,
+    });
     return c.json({ error: "Title not found." }, 404);
   }
 
@@ -360,8 +373,27 @@ apiApp.get("/v1/titles/:type/:id", async (c) => {
   return c.json(payload);
 });
 
-apiApp.onError((err, c) => {
+apiApp.onError(async (err, c) => {
   console.error("[Cue API Error]", err);
+  const distinctId = c.req.header("x-posthog-distinct-id");
+  const sessionId = c.req.header("x-posthog-session-id");
+  // The error message is left out: it can carry upstream URLs or user input
+  logToPostHog("ERROR", "api request failed", {
+    route_path: c.req.routePath,
+    error_type: err.name,
+    ...(distinctId && { posthogDistinctId: distinctId }),
+    ...(sessionId && { sessionId }),
+  });
+  // Hono handles the error here, so it never reaches Next's onRequestError
+  await getPostHogClient()
+    ?.captureExceptionImmediate(err, {
+      distinctId: c.req.header("x-posthog-distinct-id"),
+      properties: {
+        $session_id: c.req.header("x-posthog-session-id"),
+        route_path: c.req.routePath,
+      },
+    })
+    .catch(() => {});
   return c.json(
     { error: "Upstream streaming data is temporarily unavailable." },
     502

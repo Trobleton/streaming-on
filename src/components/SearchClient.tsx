@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import posthog from "posthog-js";
 import { ArrowLeft, Loader2, Search as SearchIcon } from "lucide-react";
 import type {
   AvailabilitySnippet,
@@ -21,6 +22,27 @@ import {
   getClientCache,
   setClientCache,
 } from "@/lib/client-cache";
+
+/** Module-level so returning to the same search does not count it again */
+let lastTrackedSearch = "";
+
+function trackSearch(
+  query: string,
+  mediaFilter: SearchFilterType,
+  region: RegionCode,
+  resultCount: number
+) {
+  const key = `${mediaFilter}:${query.toLowerCase()}`;
+  if (key === lastTrackedSearch) return;
+  lastTrackedSearch = key;
+  // The query text is user input, so only its length is sent
+  posthog.capture("search_performed", {
+    query_length: query.length,
+    media_filter: mediaFilter,
+    region,
+    result_count: resultCount,
+  });
+}
 
 interface SearchClientProps {
   initialQuery: string;
@@ -98,6 +120,7 @@ export function SearchClient({
     const cacheKey = `search:${mediaFilter}:${region}:${trimmed.toLowerCase()}`;
     const cached = getClientCache<SearchResponse>(cacheKey);
     if (cached) {
+      trackSearch(trimmed, mediaFilter, region, cached.results.length);
       setResults(cached.results);
       setError(null);
       setLoading(false);
@@ -121,6 +144,7 @@ export function SearchClient({
         if (!res.ok) throw new Error("Could not complete search.");
         const data = (await res.json()) as SearchResponse;
         setClientCache(cacheKey, data, CLIENT_CACHE_TTL.SEARCH);
+        trackSearch(trimmed, mediaFilter, region, data.results.length);
         setResults(data.results);
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
@@ -300,7 +324,13 @@ export function SearchClient({
                 {hydrated && selectedServiceIds.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setOnlyMyServices((prev) => !prev)}
+                    onClick={() => {
+                      posthog.capture("my_services_filter_toggled", {
+                        enabled: !onlyMyServices,
+                        surface: "search",
+                      });
+                      setOnlyMyServices((prev) => !prev);
+                    }}
                     className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                       onlyMyServices
                         ? "border-[#34D399]/60 bg-[#34D399]/15 text-[#34D399]"
@@ -328,7 +358,13 @@ export function SearchClient({
                 {onlyMyServices && (
                   <button
                     type="button"
-                    onClick={() => setOnlyMyServices(false)}
+                    onClick={() => {
+                      posthog.capture("my_services_filter_toggled", {
+                        enabled: false,
+                        surface: "search",
+                      });
+                      setOnlyMyServices(false);
+                    }}
                     className="mt-4 rounded-lg bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#0B0F16]"
                   >
                     Show all results

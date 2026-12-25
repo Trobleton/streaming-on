@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import posthog from "posthog-js";
 import {
   RegionCodeSchema,
   WatchlistItemSchema,
@@ -143,6 +144,10 @@ export function PreferencesProvider({
   }, []);
 
   const setRegion = useCallback((next: RegionCode) => {
+    posthog.capture("region_changed", {
+      region: next,
+      previous_region: region,
+    });
     setRegionState(next);
     writeRegionCookie(next);
     try {
@@ -150,7 +155,7 @@ export function PreferencesProvider({
     } catch {
       // Ignore quota errors
     }
-  }, []);
+  }, [region]);
 
   const watchlistMap = useMemo(() => {
     const map = new Map<string, WatchlistItem>();
@@ -174,6 +179,17 @@ export function PreferencesProvider({
 
   const toggleWatchlist = useCallback(
     (input: WatchlistInput) => {
+      // Captured outside the state updater, which React may run more than once
+      const removing = watchlistMap.has(makeKey(input.id, input.mediaType));
+      posthog.capture(
+        removing ? "watchlist_title_removed" : "watchlist_title_added",
+        {
+          title_id: input.id,
+          media_type: input.mediaType,
+          title: input.title,
+          watchlist_size: watchlist.length + (removing ? -1 : 1),
+        }
+      );
       setWatchlist((prev) => {
         const exists = prev.some(
           (item) => item.id === input.id && item.mediaType === input.mediaType
@@ -199,11 +215,20 @@ export function PreferencesProvider({
         return next;
       });
     },
-    [persistWatchlist]
+    [persistWatchlist, watchlist, watchlistMap]
   );
 
   const toggleWatched = useCallback(
     (id: number, mediaType: MediaType) => {
+      const current = watchlistMap.get(makeKey(id, mediaType));
+      if (current) {
+        posthog.capture("watched_status_changed", {
+          title_id: id,
+          media_type: mediaType,
+          title: current.title,
+          watched: !current.watched,
+        });
+      }
       setWatchlist((prev) => {
         const next = prev.map((item) =>
           item.id === id && item.mediaType === mediaType
@@ -214,11 +239,20 @@ export function PreferencesProvider({
         return next;
       });
     },
-    [persistWatchlist]
+    [persistWatchlist, watchlistMap]
   );
 
   const removeFromWatchlist = useCallback(
     (id: number, mediaType: MediaType) => {
+      const current = watchlistMap.get(makeKey(id, mediaType));
+      if (current) {
+        posthog.capture("watchlist_title_removed", {
+          title_id: id,
+          media_type: mediaType,
+          title: current.title,
+          watchlist_size: watchlist.length - 1,
+        });
+      }
       setWatchlist((prev) => {
         const next = prev.filter(
           (item) => !(item.id === id && item.mediaType === mediaType)
@@ -227,11 +261,22 @@ export function PreferencesProvider({
         return next;
       });
     },
-    [persistWatchlist]
+    [persistWatchlist, watchlist, watchlistMap]
   );
 
   const toggleService = useCallback(
     (serviceId: number) => {
+      const removing = selectedServiceIds.includes(serviceId);
+      const nextIds = removing
+        ? selectedServiceIds.filter((id) => id !== serviceId)
+        : [...selectedServiceIds, serviceId];
+      posthog.capture("streaming_services_updated", {
+        method: "quick_add",
+        service_ids: nextIds,
+        service_count: nextIds.length,
+        added_count: removing ? 0 : 1,
+        removed_count: removing ? 1 : 0,
+      });
       setSelectedServiceIds((prev) => {
         const next = prev.includes(serviceId)
           ? prev.filter((id) => id !== serviceId)
@@ -240,16 +285,25 @@ export function PreferencesProvider({
         return next;
       });
     },
-    [persistServices]
+    [persistServices, selectedServiceIds]
   );
 
   const setServices = useCallback(
     (serviceIds: number[]) => {
       const unique = Array.from(new Set(serviceIds));
+      posthog.capture("streaming_services_updated", {
+        method: "drawer",
+        service_ids: unique,
+        service_count: unique.length,
+        added_count: unique.filter((id) => !selectedServiceIds.includes(id))
+          .length,
+        removed_count: selectedServiceIds.filter((id) => !unique.includes(id))
+          .length,
+      });
       setSelectedServiceIds(unique);
       persistServices(unique);
     },
-    [persistServices]
+    [persistServices, selectedServiceIds]
   );
 
   const clearServices = useCallback(() => {

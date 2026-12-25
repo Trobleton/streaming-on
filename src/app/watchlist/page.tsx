@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import posthog from "posthog-js";
 import { Bookmark, Check, Eye, Film, Loader2, Trash2, Tv } from "lucide-react";
 import {
   getTmdbImageUrl,
@@ -162,7 +163,13 @@ export default function WatchlistPage() {
           {hydrated && selectedServiceIds.length > 0 && (
             <button
               type="button"
-              onClick={() => setOnlyMyServices((prev) => !prev)}
+              onClick={() => {
+                posthog.capture("my_services_filter_toggled", {
+                  enabled: !onlyMyServices,
+                  surface: "watchlist",
+                });
+                setOnlyMyServices((prev) => !prev);
+              }}
               className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 onlyMyServices
                   ? "border-[#34D399]/60 bg-[#34D399]/15 text-[#34D399]"
@@ -239,7 +246,13 @@ export default function WatchlistPage() {
           {onlyMyServices ? (
             <button
               type="button"
-              onClick={() => setOnlyMyServices(false)}
+              onClick={() => {
+                posthog.capture("my_services_filter_toggled", {
+                  enabled: false,
+                  surface: "watchlist",
+                });
+                setOnlyMyServices(false);
+              }}
               className="mt-6 inline-flex items-center rounded-lg bg-[#38BDF8] px-4 py-2 text-sm font-semibold text-[#0D1117] transition-opacity hover:opacity-90"
             >
               Show all saved titles

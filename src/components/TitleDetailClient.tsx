@@ -277,6 +277,8 @@ export function TitleDetailClient({
       {/* Where to Watch section */}
       <div className="animate-content-fade" style={{ animationDelay: "70ms" }}>
         <WhereToWatchSection
+          titleId={title.id}
+          mediaType={title.mediaType}
           titleName={title.title}
           titleYear={title.year}
           regionLabel={regionLabel}
