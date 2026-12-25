@@ -23,6 +23,16 @@ const STORAGE_KEYS = {
   REGION: "cue:region:v1",
 } as const;
 
+const REGION_COOKIE_NAME = "streaming_on_region";
+
+function writeRegionCookie(code: RegionCode) {
+  try {
+    document.cookie = `${REGION_COOKIE_NAME}=${code}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // Ignore cookie write errors in restricted contexts
+  }
+}
+
 const DEFAULT_REGION: RegionCode = (() => {
   const parsed = RegionCodeSchema.safeParse(
     process.env.NEXT_PUBLIC_DEFAULT_REGION ?? "US"
@@ -63,11 +73,17 @@ function makeKey(id: number, mediaType: MediaType): string {
   return `${mediaType}:${id}`;
 }
 
-export function PreferencesProvider({ children }: { children: ReactNode }) {
+export function PreferencesProvider({
+  children,
+  initialRegion = DEFAULT_REGION,
+}: {
+  children: ReactNode;
+  initialRegion?: RegionCode;
+}) {
   const [hydrated, setHydrated] = useState(false);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
   const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([]);
-  const [region, setRegionState] = useState<RegionCode>(DEFAULT_REGION);
+  const [region, setRegionState] = useState<RegionCode>(initialRegion);
 
   useEffect(() => {
     try {
@@ -98,14 +114,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         const parsed = RegionCodeSchema.safeParse(rawRegion);
         if (parsed.success) {
           setRegionState(parsed.data);
+          writeRegionCookie(parsed.data);
         }
+      } else {
+        writeRegionCookie(initialRegion);
       }
     } catch {
       // Ignore storage read errors in restricted browser contexts
     } finally {
       setHydrated(true);
     }
-  }, []);
+  }, [initialRegion]);
 
   const persistWatchlist = useCallback((next: WatchlistItem[]) => {
     try {
@@ -125,6 +144,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   const setRegion = useCallback((next: RegionCode) => {
     setRegionState(next);
+    writeRegionCookie(next);
     try {
       localStorage.setItem(STORAGE_KEYS.REGION, next);
     } catch {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TitleDetailClient } from "@/components/TitleDetailClient";
 import { getCachedTitleDetail } from "@/server/queries";
+import { getServerRegion } from "@/server/region";
 import { getTmdbImageUrl } from "@/shared/schemas";
 import {
   buildAvailabilitySummary,
@@ -21,7 +22,8 @@ export async function generateMetadata({
   const numericId = parseTitleIdParam(id);
   if (!numericId) return { title: "Movie not found" };
 
-  const { title } = await getCachedTitleDetail("movie", numericId, "US");
+  const region = await getServerRegion();
+  const { title } = await getCachedTitleDetail("movie", numericId, region);
   if (!title) return { title: "Movie not found" };
 
   const yearPart = title.year ? ` (${title.year})` : "";
@@ -69,10 +71,11 @@ export default async function MovieDetailPage({
     notFound();
   }
 
+  const region = await getServerRegion();
   const { title, source } = await getCachedTitleDetail(
     "movie",
     numericId,
-    "US"
+    region
   );
 
   if (!title) {
