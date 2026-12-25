@@ -1,0 +1,22 @@
+# Streaming On
+
+> Streaming On is a fast, privacy-first streaming availability lookup platform for movies and TV shows. It helps viewers check where a title is free to watch, included with a subscription, or available to rent or buy digitally across supported regions without requiring an account.
+
+## Main Pages
+
+- `/` — Discover trending, popular, airing, and critically acclaimed movies and TV shows, with instant search and regional service filtering.
+- `/movie/{tmdb_id}-{slug}` — Movie detail page with synopsis, metadata, regional streaming/free/rent/buy availability, and structured JSON-LD (`Movie`, `WatchAction`, `FAQPage`).
+- `/tv/{tmdb_id}-{slug}` — TV series detail page with synopsis, season count, regional streaming/free/rent/buy availability, and structured JSON-LD (`TVSeries`, `WatchAction`, `FAQPage`).
+
+## Supported Regions
+
+US, CA, GB, AU, DE, FR, JP, BR, MX, IN
+
+## Discovery
+
+- XML Sitemap: `/sitemap.xml`
+- Robots Policy: `/robots.txt`
+
+## Attribution
+
+Metadata is provided by TMDB. Regional watch provider availability is provided by JustWatch via TMDB.

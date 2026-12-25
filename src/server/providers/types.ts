@@ -1,0 +1,37 @@
+import type {
+  HomeSection,
+  MediaType,
+  RegionCode,
+  SearchFilterType,
+  TitleDetail,
+  TitleSummary,
+  TrendingWindow,
+} from "@/shared/schemas";
+
+export interface StreamingProvider {
+  readonly name: "tmdb" | "demo";
+
+  search(params: {
+    query: string;
+    type: SearchFilterType;
+    region: RegionCode;
+  }): Promise<TitleSummary[]>;
+
+  trending(params: {
+    type: SearchFilterType;
+    window: TrendingWindow;
+    region: RegionCode;
+  }): Promise<TitleSummary[]>;
+
+  getHomeFeed(params: {
+    type: SearchFilterType;
+    region: RegionCode;
+    providerIds: number[];
+  }): Promise<{ featured: TitleSummary | null; sections: HomeSection[] }>;
+
+  getTitleDetail(params: {
+    type: MediaType;
+    id: number;
+    region: RegionCode;
+  }): Promise<TitleDetail | null>;
+}

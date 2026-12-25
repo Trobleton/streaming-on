@@ -1,0 +1,444 @@
+import type {
+  HomeSection,
+  MediaType,
+  ProviderAccessType,
+  RegionCode,
+  SearchFilterType,
+  TitleDetail,
+  TitleSummary,
+  TrendingWindow,
+  WatchAvailability,
+  WatchProvider,
+} from "@/shared/schemas";
+import type { StreamingProvider } from "./types";
+
+const TMDB_BASE_URL = "https://api.themoviedb.org/3";
+
+interface TmdbListItem {
+  id: number;
+  media_type?: string;
+  title?: string;
+  name?: string;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  release_date?: string;
+  first_air_date?: string;
+  vote_average?: number;
+  overview?: string;
+}
+
+interface TmdbProviderRaw {
+  provider_id: number;
+  provider_name: string;
+  logo_path?: string | null;
+}
+
+interface TmdbRegionProvidersRaw {
+  link?: string;
+  flatrate?: TmdbProviderRaw[];
+  free?: TmdbProviderRaw[];
+  ads?: TmdbProviderRaw[];
+  rent?: TmdbProviderRaw[];
+  buy?: TmdbProviderRaw[];
+}
+
+interface TmdbDetailRaw extends TmdbListItem {
+  tagline?: string | null;
+  runtime?: number | null;
+  episode_run_time?: number[];
+  number_of_seasons?: number | null;
+  number_of_episodes?: number | null;
+  genres?: { id: number; name: string }[];
+  status?: string | null;
+  "watch/providers"?: {
+    results?: Record<string, TmdbRegionProvidersRaw>;
+  };
+}
+
+function extractYear(dateStr?: string): string | null {
+  if (!dateStr || dateStr.length < 4) return null;
+  return dateStr.slice(0, 4);
+}
+
+function normalizeRating(voteAverage?: number): number | null {
+  if (typeof voteAverage !== "number" || voteAverage <= 0) return null;
+  return Math.round(voteAverage * 10) / 10;
+}
+
+function mapProviders(
+  list: TmdbProviderRaw[] | undefined,
+  accessType: ProviderAccessType
+): WatchProvider[] {
+  if (!list || list.length === 0) return [];
+  const seen = new Set<number>();
+  const result: WatchProvider[] = [];
+  for (const item of list) {
+    if (seen.has(item.provider_id)) continue;
+    seen.add(item.provider_id);
+    result.push({
+      id: item.provider_id,
+      name: item.provider_name,
+      logoPath: item.logo_path ?? null,
+      accessType,
+    });
+  }
+  return result;
+}
+
+function mapSummary(
+  item: TmdbListItem,
+  fallbackType?: MediaType
+): TitleSummary | null {
+  const mediaType =
+    item.media_type === "movie" || item.media_type === "tv"
+      ? item.media_type
+      : fallbackType;
+  if (!mediaType) return null;
+
+  const title = item.title ?? item.name;
+  if (!title) return null;
+
+  return {
+    id: item.id,
+    mediaType,
+    title,
+    posterPath: item.poster_path ?? null,
+    backdropPath: item.backdrop_path ?? null,
+    year: extractYear(item.release_date ?? item.first_air_date),
+    rating: normalizeRating(item.vote_average),
+    overview: item.overview ?? "",
+  };
+}
+
+export class TmdbProvider implements StreamingProvider {
+  readonly name = "tmdb" as const;
+  private readonly apiKey: string;
+  private readonly isBearerToken: boolean;
+
+  constructor(apiKey: string) {
+    this.apiKey = apiKey.trim();
+    this.isBearerToken = this.apiKey.length > 40 && this.apiKey.includes(".");
+  }
+
+  private async request<T>(
+    path: string,
+    params: Record<string, string> = {}
+  ): Promise<T> {
+    const url = new URL(`${TMDB_BASE_URL}${path}`);
+    for (const [k, v] of Object.entries(params)) {
+      url.searchParams.set(k, v);
+    }
+
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+
+    if (this.isBearerToken) {
+      headers.Authorization = `Bearer ${this.apiKey}`;
+    } else {
+      url.searchParams.set("api_key", this.apiKey);
+    }
+
+    const res = await fetch(url.toString(), {
+      headers,
+      next: { revalidate: 3600 },
+    });
+
+    if (!res.ok) {
+      throw new Error(`TMDB request failed (${res.status}) for ${path}`);
+    }
+
+    return (await res.json()) as T;
+  }
+
+  async search(params: {
+    query: string;
+    type: SearchFilterType;
+    region: RegionCode;
+  }): Promise<TitleSummary[]> {
+    const endpoint =
+      params.type === "movie"
+        ? "/search/movie"
+        : params.type === "tv"
+          ? "/search/tv"
+          : "/search/multi";
+
+    const data = await this.request<{ results?: TmdbListItem[] }>(endpoint, {
+      query: params.query,
+      include_adult: "false",
+      language: "en-US",
+      region: params.region,
+      page: "1",
+    });
+
+    const fallbackType = params.type === "all" ? undefined : params.type;
+    return (data.results ?? [])
+      .map((item) => mapSummary(item, fallbackType))
+      .filter((item): item is TitleSummary => item !== null)
+      .slice(0, 24);
+  }
+
+  async trending(params: {
+    type: SearchFilterType;
+    window: TrendingWindow;
+    region: RegionCode;
+  }): Promise<TitleSummary[]> {
+    const data = await this.request<{ results?: TmdbListItem[] }>(
+      `/trending/${params.type}/${params.window}`,
+      {
+        language: "en-US",
+      }
+    );
+
+    const fallbackType = params.type === "all" ? undefined : params.type;
+    return (data.results ?? [])
+      .map((item) => mapSummary(item, fallbackType))
+      .filter((item): item is TitleSummary => item !== null)
+      .slice(0, 20);
+  }
+
+  private async fetchList(
+    path: string,
+    params: Record<string, string>,
+    fallbackType?: MediaType,
+    limit = 16
+  ): Promise<TitleSummary[]> {
+    try {
+      const data = await this.request<{ results?: TmdbListItem[] }>(
+        path,
+        params
+      );
+      return (data.results ?? [])
+        .map((item) => mapSummary(item, fallbackType))
+        .filter((item): item is TitleSummary => item !== null)
+        .slice(0, limit);
+    } catch {
+      return [];
+    }
+  }
+
+  private interleave(a: TitleSummary[], b: TitleSummary[], limit = 16): TitleSummary[] {
+    const out: TitleSummary[] = [];
+    const max = Math.max(a.length, b.length);
+    for (let i = 0; i < max && out.length < limit; i++) {
+      if (a[i]) out.push(a[i]);
+      if (b[i] && out.length < limit) out.push(b[i]);
+    }
+    return out;
+  }
+
+  async getHomeFeed(params: {
+    type: SearchFilterType;
+    region: RegionCode;
+    providerIds: number[];
+  }): Promise<{ featured: TitleSummary | null; sections: HomeSection[] }> {
+    const includeMovies = params.type === "all" || params.type === "movie";
+    const includeTv = params.type === "all" || params.type === "tv";
+    const providerQuery = params.providerIds.join("|");
+
+    const [
+      trendingItems,
+      onServicesMovies,
+      onServicesTv,
+      popularMovies,
+      airingTv,
+      topMovies,
+      topTv,
+    ] = await Promise.all([
+      this.trending({
+        type: params.type,
+        window: "day",
+        region: params.region,
+      }),
+      providerQuery && includeMovies
+        ? this.fetchList(
+            "/discover/movie",
+            {
+              language: "en-US",
+              sort_by: "popularity.desc",
+              watch_region: params.region,
+              with_watch_providers: providerQuery,
+              with_watch_monetization_types: "flatrate|free|ads",
+              include_adult: "false",
+              page: "1",
+            },
+            "movie",
+            12
+          )
+        : Promise.resolve([]),
+      providerQuery && includeTv
+        ? this.fetchList(
+            "/discover/tv",
+            {
+              language: "en-US",
+              sort_by: "popularity.desc",
+              watch_region: params.region,
+              with_watch_providers: providerQuery,
+              with_watch_monetization_types: "flatrate|free|ads",
+              include_adult: "false",
+              page: "1",
+            },
+            "tv",
+            12
+          )
+        : Promise.resolve([]),
+      includeMovies
+        ? this.fetchList(
+            "/movie/popular",
+            { language: "en-US", region: params.region, page: "1" },
+            "movie",
+            16
+          )
+        : Promise.resolve([]),
+      includeTv
+        ? this.fetchList(
+            "/tv/on_the_air",
+            { language: "en-US", page: "1" },
+            "tv",
+            16
+          )
+        : Promise.resolve([]),
+      includeMovies
+        ? this.fetchList(
+            "/movie/top_rated",
+            { language: "en-US", region: params.region, page: "1" },
+            "movie",
+            12
+          )
+        : Promise.resolve([]),
+      includeTv
+        ? this.fetchList(
+            "/tv/top_rated",
+            { language: "en-US", page: "1" },
+            "tv",
+            12
+          )
+        : Promise.resolve([]),
+    ]);
+
+    const featured =
+      trendingItems.find((item) => Boolean(item.backdropPath)) ??
+      trendingItems[0] ??
+      null;
+
+    const sections: HomeSection[] = [];
+
+    const onYourServices =
+      params.type === "movie"
+        ? onServicesMovies
+        : params.type === "tv"
+          ? onServicesTv
+          : this.interleave(onServicesMovies, onServicesTv, 16);
+
+    if (onYourServices.length > 0) {
+      sections.push({
+        id: "on_your_services",
+        title: "Streaming on your services",
+        subtitle: `Included right now on your selected services in ${params.region}`,
+        accent: "services",
+        items: onYourServices.map((item) => ({
+          ...item,
+          streamProviderIds: params.providerIds,
+        })),
+      });
+    }
+
+    if (trendingItems.length > 0) {
+      sections.push({
+        id: "trending",
+        title: "Trending today",
+        subtitle: "Most searched movies and shows right now",
+        items: trendingItems,
+      });
+    }
+
+    if (popularMovies.length > 0) {
+      sections.push({
+        id: "popular_movies",
+        title: "Popular movies",
+        subtitle: "What viewers are watching most this week",
+        items: popularMovies,
+      });
+    }
+
+    if (airingTv.length > 0) {
+      sections.push({
+        id: "airing_tv",
+        title: "TV shows with new episodes",
+        subtitle: "Currently airing and returning series",
+        items: airingTv,
+      });
+    }
+
+    const topRated =
+      params.type === "movie"
+        ? topMovies
+        : params.type === "tv"
+          ? topTv
+          : this.interleave(topMovies, topTv, 16);
+
+    if (topRated.length > 0) {
+      sections.push({
+        id: "top_rated",
+        title: "Critically acclaimed",
+        subtitle: "Highest-rated picks worth your evening",
+        items: topRated,
+      });
+    }
+
+    return { featured, sections };
+  }
+
+  async getTitleDetail(params: {
+    type: MediaType;
+    id: number;
+    region: RegionCode;
+  }): Promise<TitleDetail | null> {
+    try {
+      const data = await this.request<TmdbDetailRaw>(
+        `/${params.type}/${params.id}`,
+        {
+          language: "en-US",
+          append_to_response: "watch/providers",
+        }
+      );
+
+      const summary = mapSummary(data, params.type);
+      if (!summary) return null;
+
+      const regionData = data["watch/providers"]?.results?.[params.region];
+      const stream = mapProviders(regionData?.flatrate, "subscription");
+      const freeOnly = mapProviders(regionData?.free, "free");
+      const freeWithAds = mapProviders(regionData?.ads, "ads").filter(
+        (adProvider) => !freeOnly.some((f) => f.id === adProvider.id)
+      );
+      const free = [...freeOnly, ...freeWithAds];
+      const rent = mapProviders(regionData?.rent, "rent");
+      const buy = mapProviders(regionData?.buy, "buy");
+
+      const availability: WatchAvailability = {
+        region: params.region,
+        link: regionData?.link ?? null,
+        stream,
+        free,
+        rent,
+        buy,
+      };
+
+      return {
+        ...summary,
+        streamProviderIds: stream.map((p) => p.id),
+        tagline: data.tagline || null,
+        runtimeMinutes:
+          data.runtime ?? data.episode_run_time?.[0] ?? null,
+        seasonCount: data.number_of_seasons ?? null,
+        episodeCount: data.number_of_episodes ?? null,
+        genres: (data.genres ?? []).map((g) => g.name),
+        status: data.status ?? null,
+        availability,
+      };
+    } catch {
+      return null;
+    }
+  }
+}
