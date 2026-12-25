@@ -34,13 +34,6 @@ function writeRegionCookie(code: RegionCode) {
   }
 }
 
-const DEFAULT_REGION: RegionCode = (() => {
-  const parsed = RegionCodeSchema.safeParse(
-    process.env.NEXT_PUBLIC_DEFAULT_REGION ?? "US"
-  );
-  return parsed.success ? parsed.data : "US";
-})();
-
 export interface WatchlistInput {
   id: number;
   mediaType: MediaType;
@@ -76,10 +69,10 @@ function makeKey(id: number, mediaType: MediaType): string {
 
 export function PreferencesProvider({
   children,
-  initialRegion = DEFAULT_REGION,
+  initialRegion,
 }: {
   children: ReactNode;
-  initialRegion?: RegionCode;
+  initialRegion: RegionCode;
 }) {
   const [hydrated, setHydrated] = useState(false);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
@@ -111,14 +104,15 @@ export function PreferencesProvider({
       }
 
       const rawRegion = localStorage.getItem(STORAGE_KEYS.REGION);
-      if (rawRegion) {
+      const hasRegionCookie = document.cookie.split("; ").some((entry) =>
+        entry.startsWith(`${REGION_COOKIE_NAME}=`)
+      );
+      if (!hasRegionCookie && rawRegion) {
         const parsed = RegionCodeSchema.safeParse(rawRegion);
         if (parsed.success) {
           setRegionState(parsed.data);
           writeRegionCookie(parsed.data);
         }
-      } else {
-        writeRegionCookie(initialRegion);
       }
     } catch {
       // Ignore storage read errors in restricted browser contexts

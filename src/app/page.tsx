@@ -1,31 +1,14 @@
 import { HomeClient } from "@/components/HomeClient";
 import { getStreamingProvider } from "@/server/providers";
-import type { HomeSection, TitleSummary } from "@/shared/schemas";
+import { getServerRegion } from "@/server/region";
 import { buildWebsiteJsonLd } from "@/shared/seo";
 
 export const revalidate = 3600;
 
 export default async function HomePage() {
   const provider = getStreamingProvider();
-  let initialFeatured: TitleSummary | null = null;
-  let initialFeaturedList: TitleSummary[] = [];
-  let initialSections: HomeSection[] = [];
-
-  try {
-    const feed = await provider.getHomeFeed({
-      type: "all",
-      region: "US",
-      providerIds: [],
-    });
-    initialFeatured = feed.featured;
-    initialFeaturedList = feed.featuredList;
-    initialSections = feed.sections;
-  } catch {
-    initialFeatured = null;
-    initialFeaturedList = [];
-    initialSections = [];
-  }
-
+  const region = await getServerRegion();
+  const feed = await provider.getHomeFeed({ type: "all", region, providerIds: [] });
   const websiteJsonLd = buildWebsiteJsonLd();
 
   return (
@@ -35,11 +18,11 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
       />
       <HomeClient
-        initialFeatured={initialFeatured}
-        initialFeaturedList={initialFeaturedList}
-        initialSections={initialSections}
+        initialFeatured={feed.featured}
+        initialFeaturedList={feed.featuredList}
+        initialSections={feed.sections}
         initialSource={provider.name}
-        initialRegion="US"
+        initialRegion={region}
       />
     </>
   );

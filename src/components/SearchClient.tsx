@@ -67,7 +67,9 @@ export function SearchClient({
   const [onlyMyServices, setOnlyMyServices] = useState(false);
   const debouncedQuery = useDebouncedValue(query, 300);
 
-  const [results, setResults] = useState<TitleSummary[]>(initialResults);
+  const [search, setSearch] = useState({ region: initialRegion, results: initialResults });
+  const [attempt, setAttempt] = useState(0);
+  const results = search.region === region ? search.results : [];
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,7 +108,7 @@ export function SearchClient({
     const trimmed = debouncedQuery.trim();
 
     if (trimmed.length < 2) {
-      setResults([]);
+      setSearch({ region, results: [] });
       setError(null);
       setLoading(false);
       return;
@@ -116,7 +118,7 @@ export function SearchClient({
     const cached = getClientCache<SearchResponse>(cacheKey);
     if (cached) {
       trackSearch(trimmed, mediaFilter, region, cached.results.length);
-      setResults(cached.results);
+      setSearch(cached);
       setError(null);
       setLoading(false);
       return;
@@ -138,11 +140,14 @@ export function SearchClient({
         });
         if (!res.ok) throw new Error("Could not complete search.");
         const data = (await res.json()) as SearchResponse;
+        if (controller.signal.aborted) return;
+        if (data.region !== region) throw new Error("Unexpected region.");
         setClientCache(cacheKey, data, CLIENT_CACHE_TTL.SEARCH);
         trackSearch(trimmed, mediaFilter, region, data.results.length);
-        setResults(data.results);
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
+        setSearch(data);
+      } catch {
+        if (!controller.signal.aborted) {
+          setSearch({ region, results: [] });
           setError("Could not reach the streaming catalog. Try again shortly.");
         }
       } finally {
@@ -154,7 +159,7 @@ export function SearchClient({
 
     runSearch();
     return () => controller.abort();
-  }, [debouncedQuery, hydrated, mediaFilter, region]);
+  }, [debouncedQuery, hydrated, mediaFilter, region, attempt]);
 
   // Batch-enrich search results with regional availability so cards can show
   // both "On your services" and "Not available" badges
@@ -163,8 +168,12 @@ export function SearchClient({
     [results]
   );
 
-  const { availabilityMap, loading: loadingAvailability } =
-    useBatchAvailability(resultKeys, region, hydrated && resultKeys.length > 0);
+  const {
+    availabilityMap,
+    loading: loadingAvailability,
+    failed: availabilityFailed,
+    retry: retryAvailability,
+  } = useBatchAvailability(resultKeys, region, hydrated && resultKeys.length > 0);
 
   // Attach enriched streamProviderIds & hasAnyOffer so TitleCard shows status badges
   const enrichedResults = useMemo(() => {
@@ -196,6 +205,9 @@ export function SearchClient({
   }, [enrichedResults, onlyMyServices, selectedServiceIds]);
 
   const trimmed = debouncedQuery.trim();
+  const resultsComplete =
+    !loading && !error && search.region === region &&
+    !(onlyMyServices && (loadingAvailability || availabilityFailed));
 
   return (
     <div className="mx-auto max-w-6xl px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
@@ -219,9 +231,16 @@ export function SearchClient({
         active={trimmed.length >= 2}
       />
 
-      {error && (
+      {(error || availabilityFailed) && (
         <div className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-200">
-          {error}
+          {error ?? `Could not check some streaming options in ${region}.`}{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={error ? () => setAttempt((n) => n + 1) : retryAvailability}
+          >
+            Try again
+          </button>
         </div>
       )}
 
@@ -246,7 +265,7 @@ export function SearchClient({
                 <h1 className="text-lg font-semibold text-[#F1F5F9]">
                   Results for &ldquo;{trimmed}&rdquo;
                 </h1>
-                {!loading && (
+                {resultsComplete && (
                   <span className="text-xs text-[#94A3B8]">
                     {visibleResults.length}{" "}
                     {visibleResults.length === 1 ? "title" : "titles"}
@@ -283,7 +302,7 @@ export function SearchClient({
               </div>
             </div>
 
-            {visibleResults.length === 0 && !loading && !loadingAvailability ? (
+            {visibleResults.length === 0 && resultsComplete ? (
               <div className="rounded-2xl border border-white/[0.08] bg-[#151B24] p-10 text-center">
                 <p className="text-base font-medium text-[#F1F5F9]">
                   {onlyMyServices
