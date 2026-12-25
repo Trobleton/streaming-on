@@ -193,12 +193,19 @@ export const TitleCard = memo(function TitleCard({
           )}
         </button>
 
-        {/* Included with your services badge */}
-        {matchedMyServices && (
+        {/* Availability status badge (emerald if on user's services, quiet slate if unavailable) */}
+        {matchedMyServices ? (
           <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 rounded-md bg-[#0D1117]/90 px-2 py-0.5 text-[11px] font-semibold text-[#34D399] ring-1 ring-[#34D399]/40">
             On your services
           </span>
-        )}
+        ) : title.hasAnyOffer === false ? (
+          <span
+            title="No streaming, rental, or purchase offers listed in your region"
+            className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 rounded-md bg-[#0D1117]/88 px-2 py-0.5 text-[11px] font-medium text-[#94A3B8] ring-1 ring-white/[0.12]"
+          >
+            Not available
+          </span>
+        ) : null}
       </div>
 
       <div className="mt-2.5 flex flex-col gap-1">

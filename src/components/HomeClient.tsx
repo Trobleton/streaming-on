@@ -7,6 +7,8 @@ import { Plus, Sparkles } from "lucide-react";
 import {
   getTmdbImageUrl,
   POPULAR_SERVICES,
+  type AvailabilitySnippet,
+  type BatchAvailabilityResponse,
   type HomeFeedResponse,
   type HomeSection,
   type RegionCode,
@@ -50,6 +52,9 @@ export function HomeClient({
 
   const [featured, setFeatured] = useState<TitleSummary | null>(initialFeatured);
   const [sections, setSections] = useState<HomeSection[]>(initialSections);
+  const [availabilityMap, setAvailabilityMap] = useState<
+    Record<string, AvailabilitySnippet>
+  >({});
   const [source, setSource] = useState<"tmdb" | "demo">(initialSource);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,6 +168,91 @@ export function HomeClient({
     return () => controller.abort();
   }, [homeCacheKey, hydrated, mediaFilter, providersKey, region]);
 
+  // Quietly batch-check regional availability for the top Trending rail so
+  // unreleased/unavailable titles show a subtle "Not available" badge
+  useEffect(() => {
+    if (!hydrated || sections.length === 0) return;
+    const trendingItems = sections.find((s) => s.id === "trending")?.items ?? [];
+    if (trendingItems.length === 0) return;
+
+    const cachedHits: Record<string, AvailabilitySnippet> = {};
+    const missingKeys: string[] = [];
+
+    for (const item of trendingItems.slice(0, 20)) {
+      const key = `${item.mediaType}:${item.id}`;
+      const cached = getClientCache<AvailabilitySnippet>(
+        `avail:${region}:${key}`
+      );
+      if (cached) {
+        cachedHits[key] = cached;
+      } else {
+        missingKeys.push(key);
+      }
+    }
+
+    if (Object.keys(cachedHits).length > 0) {
+      setAvailabilityMap((prev) => ({ ...prev, ...cachedHits }));
+    }
+    if (missingKeys.length === 0) return;
+
+    const controller = new AbortController();
+
+    async function enrichTrending() {
+      try {
+        const params = new URLSearchParams({
+          items: missingKeys.join(","),
+          region,
+        });
+        const res = await fetch(`/api/v1/availability?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as BatchAvailabilityResponse;
+        const fetched: Record<string, AvailabilitySnippet> = {};
+        for (const [k, snippet] of Object.entries(data.items)) {
+          setClientCache(
+            `avail:${region}:${k}`,
+            snippet,
+            CLIENT_CACHE_TTL.TITLE
+          );
+          fetched[k] = snippet;
+        }
+        if (!controller.signal.aborted) {
+          setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
+        }
+      } catch {
+        // Ignore background enrichment errors
+      }
+    }
+
+    enrichTrending();
+    return () => controller.abort();
+  }, [hydrated, region, sections]);
+
+  const enrichedSections = useMemo(() => {
+    if (Object.keys(availabilityMap).length === 0) return sections;
+    return sections.map((section) => ({
+      ...section,
+      items: section.items.map((item) => {
+        const key = `${item.mediaType}:${item.id}`;
+        const avail = availabilityMap[key];
+        if (!avail) return item;
+        const providerIds = Array.from(
+          new Set([
+            ...(item.streamProviderIds ?? []),
+            ...avail.stream.map((p) => p.id),
+            ...avail.free.map((p) => p.id),
+          ])
+        );
+        const hasAnyOffer =
+          avail.stream.length > 0 ||
+          avail.free.length > 0 ||
+          avail.hasRentOrBuy;
+        return { ...item, streamProviderIds: providerIds, hasAnyOffer };
+      }),
+    }));
+  }, [availabilityMap, sections]);
+
   // Build up to 5 featured titles with widescreen backdrops for the rotating hero
   const featuredTitles = useMemo(() => {
     const trendingSection = sections.find((s) => s.id === "trending");
@@ -227,7 +317,7 @@ export function HomeClient({
         {/* Discovery Home View */}
         <div className="mt-8 flex flex-col gap-10">
           {/* First Rail (Trending today) always stays anchored at the top with zero shift */}
-          {sections[0] && <PosterRail section={sections[0]} />}
+          {enrichedSections[0] && <PosterRail section={enrichedSections[0]} />}
 
           {/* Services Onboarding Strip sits right below Trending today (same slot as "Streaming on your services") */}
           {hydrated && selectedServiceIds.length === 0 && (
@@ -288,7 +378,7 @@ export function HomeClient({
           )}
 
           {/* Remaining Curated Horizontal Poster Rails (including "Streaming on your services") */}
-          {sections.slice(1).map((section) => (
+          {enrichedSections.slice(1).map((section) => (
             <PosterRail key={section.id} section={section} />
           ))}
         </div>
