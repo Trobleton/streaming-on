@@ -7,8 +7,6 @@ import { Plus, Sparkles } from "lucide-react";
 import {
   getTmdbImageUrl,
   POPULAR_SERVICES,
-  type AvailabilitySnippet,
-  type BatchAvailabilityResponse,
   type HomeFeedResponse,
   type HomeSection,
   type RegionCode,
@@ -21,6 +19,7 @@ import { useRegion, useServices } from "@/components/PreferencesProvider";
 import { SearchBar } from "@/components/SearchBar";
 import { ServicesDrawer } from "@/components/ServicesDrawer";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
+import { useBatchAvailability } from "@/hooks/useBatchAvailability";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   CLIENT_CACHE_TTL,
@@ -56,9 +55,6 @@ export function HomeClient({
   const [featuredList, setFeaturedList] =
     useState<TitleSummary[]>(initialFeaturedList);
   const [sections, setSections] = useState<HomeSection[]>(initialSections);
-  const [availabilityMap, setAvailabilityMap] = useState<
-    Record<string, AvailabilitySnippet>
-  >({});
   const [source, setSource] = useState<"tmdb" | "demo">(initialSource);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,64 +180,18 @@ export function HomeClient({
 
   // Quietly batch-check regional availability for the top Trending rail so
   // unreleased/unavailable titles show a subtle "Not available" badge
-  useEffect(() => {
-    if (!hydrated || sections.length === 0) return;
+  const trendingKeys = useMemo(() => {
     const trendingItems = sections.find((s) => s.id === "trending")?.items ?? [];
-    if (trendingItems.length === 0) return;
+    return trendingItems
+      .slice(0, 20)
+      .map((item) => `${item.mediaType}:${item.id}`);
+  }, [sections]);
 
-    const cachedHits: Record<string, AvailabilitySnippet> = {};
-    const missingKeys: string[] = [];
-
-    for (const item of trendingItems.slice(0, 20)) {
-      const key = `${item.mediaType}:${item.id}`;
-      const cached = getClientCache<AvailabilitySnippet>(
-        `avail:${region}:${key}`
-      );
-      if (cached) {
-        cachedHits[key] = cached;
-      } else {
-        missingKeys.push(key);
-      }
-    }
-
-    if (Object.keys(cachedHits).length > 0) {
-      setAvailabilityMap((prev) => ({ ...prev, ...cachedHits }));
-    }
-    if (missingKeys.length === 0) return;
-
-    const controller = new AbortController();
-
-    async function enrichTrending() {
-      try {
-        const params = new URLSearchParams({
-          items: missingKeys.join(","),
-          region,
-        });
-        const res = await fetch(`/api/v1/availability?${params.toString()}`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as BatchAvailabilityResponse;
-        const fetched: Record<string, AvailabilitySnippet> = {};
-        for (const [k, snippet] of Object.entries(data.items)) {
-          setClientCache(
-            `avail:${region}:${k}`,
-            snippet,
-            CLIENT_CACHE_TTL.TITLE
-          );
-          fetched[k] = snippet;
-        }
-        if (!controller.signal.aborted) {
-          setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
-        }
-      } catch {
-        // Ignore background enrichment errors
-      }
-    }
-
-    enrichTrending();
-    return () => controller.abort();
-  }, [hydrated, region, sections]);
+  const { availabilityMap } = useBatchAvailability(
+    trendingKeys,
+    region,
+    hydrated && trendingKeys.length > 0
+  );
 
   const enrichedSections = useMemo(() => {
     if (Object.keys(availabilityMap).length === 0) return sections;

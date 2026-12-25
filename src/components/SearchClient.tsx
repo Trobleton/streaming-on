@@ -6,8 +6,6 @@ import { useRouter } from "next/navigation";
 import posthog from "posthog-js";
 import { ArrowLeft, Loader2, Search as SearchIcon } from "lucide-react";
 import type {
-  AvailabilitySnippet,
-  BatchAvailabilityResponse,
   RegionCode,
   SearchFilterType,
   SearchResponse,
@@ -16,6 +14,7 @@ import type {
 import { useRegion, useServices } from "@/components/PreferencesProvider";
 import { SearchBar } from "@/components/SearchBar";
 import { TitleCard } from "@/components/TitleCard";
+import { useBatchAvailability } from "@/hooks/useBatchAvailability";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   CLIENT_CACHE_TTL,
@@ -69,11 +68,7 @@ export function SearchClient({
   const debouncedQuery = useDebouncedValue(query, 300);
 
   const [results, setResults] = useState<TitleSummary[]>(initialResults);
-  const [availabilityMap, setAvailabilityMap] = useState<
-    Record<string, AvailabilitySnippet>
-  >({});
   const [loading, setLoading] = useState(false);
-  const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Seed initial SSR results into client cache
@@ -163,68 +158,13 @@ export function SearchClient({
 
   // Batch-enrich search results with regional availability so cards can show
   // both "On your services" and "Not available" badges
-  useEffect(() => {
-    if (!hydrated || results.length === 0) {
-      return;
-    }
+  const resultKeys = useMemo(
+    () => results.slice(0, 24).map((item) => `${item.mediaType}:${item.id}`),
+    [results]
+  );
 
-    const nextMap: Record<string, AvailabilitySnippet> = {};
-    const missingKeys: string[] = [];
-
-    for (const item of results) {
-      const key = `${item.mediaType}:${item.id}`;
-      const cached = getClientCache<AvailabilitySnippet>(
-        `avail:${region}:${key}`
-      );
-      if (cached) {
-        nextMap[key] = cached;
-      } else {
-        missingKeys.push(key);
-      }
-    }
-
-    setAvailabilityMap((prev) => ({ ...prev, ...nextMap }));
-
-    if (missingKeys.length === 0) return;
-
-    const controller = new AbortController();
-
-    async function fetchAvailability() {
-      setLoadingAvailability(true);
-      try {
-        const params = new URLSearchParams({
-          items: missingKeys.slice(0, 24).join(","),
-          region,
-        });
-        const res = await fetch(`/api/v1/availability?${params.toString()}`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as BatchAvailabilityResponse;
-        const fetched: Record<string, AvailabilitySnippet> = {};
-        for (const [k, snippet] of Object.entries(data.items)) {
-          setClientCache(
-            `avail:${region}:${k}`,
-            snippet,
-            CLIENT_CACHE_TTL.TITLE
-          );
-          fetched[k] = snippet;
-        }
-        if (!controller.signal.aborted) {
-          setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
-        }
-      } catch {
-        // Keep partial cached data on abort/error
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoadingAvailability(false);
-        }
-      }
-    }
-
-    fetchAvailability();
-    return () => controller.abort();
-  }, [hydrated, region, results]);
+  const { availabilityMap, loading: loadingAvailability } =
+    useBatchAvailability(resultKeys, region, hydrated && resultKeys.length > 0);
 
   // Attach enriched streamProviderIds & hasAnyOffer so TitleCard shows status badges
   const enrichedResults = useMemo(() => {

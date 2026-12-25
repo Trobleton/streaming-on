@@ -1,15 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import posthog from "posthog-js";
 import { Bookmark, Check, Eye, Film, Loader2, Trash2, Tv } from "lucide-react";
-import {
-  getTmdbImageUrl,
-  type AvailabilitySnippet,
-  type BatchAvailabilityResponse,
-} from "@/shared/schemas";
+import { getTmdbImageUrl } from "@/shared/schemas";
 import { getTitlePath } from "@/shared/seo";
 import {
   useRegion,
@@ -17,11 +13,7 @@ import {
   useWatchlist,
 } from "@/components/PreferencesProvider";
 import { TransitionLink } from "@/components/ViewTransitionProvider";
-import {
-  CLIENT_CACHE_TTL,
-  getClientCache,
-  setClientCache,
-} from "@/lib/client-cache";
+import { useBatchAvailability } from "@/hooks/useBatchAvailability";
 
 export default function WatchlistPage() {
   const { hydrated, watchlist, toggleWatched, removeFromWatchlist } =
@@ -31,90 +23,18 @@ export default function WatchlistPage() {
 
   const [tab, setTab] = useState<"unwatched" | "watched">("unwatched");
   const [onlyMyServices, setOnlyMyServices] = useState(false);
-  const [availabilityMap, setAvailabilityMap] = useState<
-    Record<string, AvailabilitySnippet>
-  >({});
-  const [loadingAvailability, setLoadingAvailability] = useState(false);
 
   const watchlistKeys = useMemo(
     () => watchlist.map((item) => `${item.mediaType}:${item.id}`),
     [watchlist]
   );
 
-  // Batch-load regional streaming availability for saved titles (with per-item client cache)
-  useEffect(() => {
-    if (!hydrated || watchlistKeys.length === 0) {
-      setAvailabilityMap({});
-      return;
-    }
-
-    const nextMap: Record<string, AvailabilitySnippet> = {};
-    const missingKeys: string[] = [];
-
-    for (const key of watchlistKeys) {
-      const cached = getClientCache<AvailabilitySnippet>(
-        `avail:${region}:${key}`
-      );
-      if (cached) {
-        nextMap[key] = cached;
-      } else {
-        missingKeys.push(key);
-      }
-    }
-
-    setAvailabilityMap(nextMap);
-
-    if (missingKeys.length === 0) return;
-
-    const controller = new AbortController();
-
-    async function fetchMissing() {
-      setLoadingAvailability(true);
-      try {
-        const chunks: string[][] = [];
-        for (let i = 0; i < missingKeys.length; i += 24) {
-          chunks.push(missingKeys.slice(i, i + 24));
-        }
-
-        const fetched: Record<string, AvailabilitySnippet> = {};
-        await Promise.all(
-          chunks.map(async (chunk) => {
-            const params = new URLSearchParams({
-              items: chunk.join(","),
-              region,
-            });
-            const res = await fetch(
-              `/api/v1/availability?${params.toString()}`,
-              { signal: controller.signal }
-            );
-            if (!res.ok) return;
-            const data = (await res.json()) as BatchAvailabilityResponse;
-            for (const [k, snippet] of Object.entries(data.items)) {
-              setClientCache(
-                `avail:${region}:${k}`,
-                snippet,
-                CLIENT_CACHE_TTL.TITLE
-              );
-              fetched[k] = snippet;
-            }
-          })
-        );
-
-        if (!controller.signal.aborted) {
-          setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
-        }
-      } catch {
-        // Keep partial cached data on abort/error
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoadingAvailability(false);
-        }
-      }
-    }
-
-    fetchMissing();
-    return () => controller.abort();
-  }, [hydrated, region, watchlistKeys]);
+  const { availabilityMap, loading: loadingAvailability } =
+    useBatchAvailability(
+      watchlistKeys,
+      region,
+      hydrated && watchlistKeys.length > 0
+    );
 
   const unwatched = watchlist.filter((item) => !item.watched);
   const watched = watchlist.filter((item) => item.watched);
