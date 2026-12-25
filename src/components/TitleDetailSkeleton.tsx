@@ -1,27 +1,22 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import Image from "next/image";
 import { ArrowLeft, Film, Star, Tv } from "lucide-react";
 import { getTmdbImageUrl } from "@/shared/schemas";
 import {
-  playFlipMorph,
+  detailPosterSizes,
+  usePosterTarget,
   TransitionLink,
   useViewTransition,
 } from "@/components/ViewTransitionProvider";
 
 export function TitleDetailSkeleton() {
-  const { transitionPreview, lastPosterKey, lastReturnUrl, consumeMorph } =
+  const { transitionPreview, lastPosterKey, lastReturnUrl } =
     useViewTransition();
   const posterRef = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => {
-    if (!lastPosterKey) return;
-    const fromRect = consumeMorph("to-detail", lastPosterKey);
-    if (fromRect && posterRef.current) {
-      playFlipMorph(posterRef.current, fromRect);
-    }
-  }, [consumeMorph, lastPosterKey]);
+  usePosterTarget(lastPosterKey, posterRef);
 
   const posterUrl = transitionPreview
     ? getTmdbImageUrl(transitionPreview.posterPath, "w500")
@@ -73,7 +68,7 @@ export function TitleDetailSkeleton() {
                   alt={transitionPreview?.title ?? ""}
                   fill
                   priority
-                  sizes="(max-width: 640px) 112px, (max-width: 768px) 144px, 240px"
+                  sizes={detailPosterSizes}
                   className="object-cover"
                 />
               ) : (

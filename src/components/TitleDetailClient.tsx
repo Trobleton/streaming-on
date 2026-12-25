@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   ArrowLeft,
@@ -27,7 +27,8 @@ import {
 } from "@/components/PreferencesProvider";
 import { TrailerModal } from "@/components/TrailerModal";
 import {
-  playFlipMorph,
+  detailPosterSizes,
+  usePosterTarget,
   TransitionLink,
   useViewTransition,
 } from "@/components/ViewTransitionProvider";
@@ -50,7 +51,7 @@ export function TitleDetailClient({
   const { selectedServiceIds } = useServices();
   const { isInWatchlist, isWatched, toggleWatchlist, toggleWatched } =
     useWatchlist();
-  const { consumeMorph, lastReturnUrl } = useViewTransition();
+  const { lastReturnUrl } = useViewTransition();
   const posterRef = useRef<HTMLDivElement>(null);
 
   const [title, setTitle] = useState<TitleDetail>(initialTitle);
@@ -58,14 +59,7 @@ export function TitleDetailClient({
   const [attempt, setAttempt] = useState(0);
   const [trailerOpen, setTrailerOpen] = useState(false);
 
-  // Play forward FLIP morph if the detail page mounted directly (e.g. prefetched hit)
-  useLayoutEffect(() => {
-    const posterKey = `${initialTitle.mediaType}-${initialTitle.id}`;
-    const fromRect = consumeMorph("to-detail", posterKey);
-    if (fromRect && posterRef.current) {
-      playFlipMorph(posterRef.current, fromRect);
-    }
-  }, [consumeMorph, initialTitle.id, initialTitle.mediaType]);
+  usePosterTarget(`${initialTitle.mediaType}-${initialTitle.id}`, posterRef);
 
   // Sync availability whenever the user switches regions in the header (with client cache)
   useEffect(() => {
@@ -158,7 +152,7 @@ export function TitleDetailClient({
                   alt={title.title}
                   fill
                   priority
-                  sizes="(max-width: 640px) 112px, (max-width: 768px) 144px, 240px"
+                  sizes={detailPosterSizes}
                   className="object-cover"
                 />
               ) : (
