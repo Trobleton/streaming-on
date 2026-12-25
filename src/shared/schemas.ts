@@ -144,6 +144,8 @@ export const TitleSummarySchema = z.object({
   rating: z.number().nullable(),
   overview: z.string(),
   streamProviderIds: z.array(z.number()).optional(),
+  /** False when checked and zero stream, free, rent, or buy offers exist in region */
+  hasAnyOffer: z.boolean().optional(),
 });
 export type TitleSummary = z.infer<typeof TitleSummarySchema>;
 

@@ -137,9 +137,10 @@ export function SearchClient({
     return () => controller.abort();
   }, [debouncedQuery, hydrated, mediaFilter, region]);
 
-  // Batch-enrich search results with regional streaming availability when user has selected services
+  // Batch-enrich search results with regional availability so cards can show
+  // both "On your services" and "Not available" badges
   useEffect(() => {
-    if (!hydrated || selectedServiceIds.length === 0 || results.length === 0) {
+    if (!hydrated || results.length === 0) {
       return;
     }
 
@@ -199,9 +200,9 @@ export function SearchClient({
 
     fetchAvailability();
     return () => controller.abort();
-  }, [hydrated, region, results, selectedServiceIds.length]);
+  }, [hydrated, region, results]);
 
-  // Attach enriched streamProviderIds so TitleCard shows the "On your services" badge
+  // Attach enriched streamProviderIds & hasAnyOffer so TitleCard shows status badges
   const enrichedResults = useMemo(() => {
     return results.map((item) => {
       const key = `${item.mediaType}:${item.id}`;
@@ -213,7 +214,11 @@ export function SearchClient({
           ...avail.free.map((p) => p.id),
         ])
       );
-      return { ...item, streamProviderIds: providerIds };
+      const hasAnyOffer =
+        avail.stream.length > 0 ||
+        avail.free.length > 0 ||
+        avail.hasRentOrBuy;
+      return { ...item, streamProviderIds: providerIds, hasAnyOffer };
     });
   }, [availabilityMap, results]);
 
