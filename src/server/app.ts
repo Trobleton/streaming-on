@@ -27,10 +27,39 @@ import { rateLimit } from "./rate-limit";
  */
 export const apiApp = new Hono().basePath("/api");
 
+function resolveCorsOrigin(origin: string): string | null {
+  if (!origin) return null;
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
+  if (siteUrl && origin === siteUrl) return origin;
+
+  try {
+    const { hostname, protocol } = new URL(origin);
+    if (
+      (protocol === "http:" || protocol === "https:") &&
+      (hostname === "localhost" || hostname === "127.0.0.1")
+    ) {
+      return origin;
+    }
+    if (
+      protocol === "https:" &&
+      (hostname === "streaming-on.vercel.app" ||
+        (hostname.startsWith("streaming-on-") &&
+          hostname.endsWith(".vercel.app")))
+    ) {
+      return origin;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
 apiApp.use(
   "/v1/*",
   cors({
-    origin: (origin) => origin || "*",
+    origin: resolveCorsOrigin,
     allowMethods: ["GET", "OPTIONS"],
     allowHeaders: ["Content-Type", "Authorization"],
   })
@@ -374,7 +403,7 @@ apiApp.get("/v1/titles/:type/:id", async (c) => {
 });
 
 apiApp.onError(async (err, c) => {
-  console.error("[Cue API Error]", err);
+  console.error("[Streaming On API Error]", err);
   const distinctId = c.req.header("x-posthog-distinct-id");
   const sessionId = c.req.header("x-posthog-session-id");
   // The error message is left out: it can carry upstream URLs or user input
