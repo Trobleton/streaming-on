@@ -167,6 +167,8 @@ export const TitleDetailSchema = TitleSummarySchema.extend({
   genres: z.array(z.string()),
   status: z.string().nullable(),
   voteCount: z.number().nullable().optional(),
+  trailerKey: z.string().nullable().optional(),
+  recommendations: z.array(TitleSummarySchema).optional(),
   availability: WatchAvailabilitySchema,
 });
 export type TitleDetail = z.infer<typeof TitleDetailSchema>;
