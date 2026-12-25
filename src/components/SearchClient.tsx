@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Search as SearchIcon } from "lucide-react";
+import { ArrowLeft, Loader2, Search as SearchIcon } from "lucide-react";
 import type {
+  AvailabilitySnippet,
+  BatchAvailabilityResponse,
   RegionCode,
   SearchFilterType,
   SearchResponse,
   TitleSummary,
 } from "@/shared/schemas";
-import { useRegion } from "@/components/PreferencesProvider";
+import { useRegion, useServices } from "@/components/PreferencesProvider";
 import { SearchBar } from "@/components/SearchBar";
 import { TitleCard } from "@/components/TitleCard";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -37,13 +39,19 @@ export function SearchClient({
 }: SearchClientProps) {
   const router = useRouter();
   const { hydrated, region } = useRegion();
+  const { selectedServiceIds } = useServices();
 
   const [query, setQuery] = useState(initialQuery);
   const [mediaFilter, setMediaFilter] = useState<SearchFilterType>(initialType);
+  const [onlyMyServices, setOnlyMyServices] = useState(false);
   const debouncedQuery = useDebouncedValue(query, 300);
 
   const [results, setResults] = useState<TitleSummary[]>(initialResults);
+  const [availabilityMap, setAvailabilityMap] = useState<
+    Record<string, AvailabilitySnippet>
+  >({});
   const [loading, setLoading] = useState(false);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Seed initial SSR results into client cache
@@ -129,6 +137,95 @@ export function SearchClient({
     return () => controller.abort();
   }, [debouncedQuery, hydrated, mediaFilter, region]);
 
+  // Batch-enrich search results with regional streaming availability when user has selected services
+  useEffect(() => {
+    if (!hydrated || selectedServiceIds.length === 0 || results.length === 0) {
+      return;
+    }
+
+    const nextMap: Record<string, AvailabilitySnippet> = {};
+    const missingKeys: string[] = [];
+
+    for (const item of results) {
+      const key = `${item.mediaType}:${item.id}`;
+      const cached = getClientCache<AvailabilitySnippet>(
+        `avail:${region}:${key}`
+      );
+      if (cached) {
+        nextMap[key] = cached;
+      } else {
+        missingKeys.push(key);
+      }
+    }
+
+    setAvailabilityMap((prev) => ({ ...prev, ...nextMap }));
+
+    if (missingKeys.length === 0) return;
+
+    const controller = new AbortController();
+
+    async function fetchAvailability() {
+      setLoadingAvailability(true);
+      try {
+        const params = new URLSearchParams({
+          items: missingKeys.slice(0, 24).join(","),
+          region,
+        });
+        const res = await fetch(`/api/v1/availability?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as BatchAvailabilityResponse;
+        const fetched: Record<string, AvailabilitySnippet> = {};
+        for (const [k, snippet] of Object.entries(data.items)) {
+          setClientCache(
+            `avail:${region}:${k}`,
+            snippet,
+            CLIENT_CACHE_TTL.TITLE
+          );
+          fetched[k] = snippet;
+        }
+        if (!controller.signal.aborted) {
+          setAvailabilityMap((prev) => ({ ...prev, ...fetched }));
+        }
+      } catch {
+        // Keep partial cached data on abort/error
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingAvailability(false);
+        }
+      }
+    }
+
+    fetchAvailability();
+    return () => controller.abort();
+  }, [hydrated, region, results, selectedServiceIds.length]);
+
+  // Attach enriched streamProviderIds so TitleCard shows the "On your services" badge
+  const enrichedResults = useMemo(() => {
+    return results.map((item) => {
+      const key = `${item.mediaType}:${item.id}`;
+      const avail = availabilityMap[key];
+      if (!avail) return item;
+      const providerIds = Array.from(
+        new Set([
+          ...avail.stream.map((p) => p.id),
+          ...avail.free.map((p) => p.id),
+        ])
+      );
+      return { ...item, streamProviderIds: providerIds };
+    });
+  }, [availabilityMap, results]);
+
+  const visibleResults = useMemo(() => {
+    if (!onlyMyServices || selectedServiceIds.length === 0) {
+      return enrichedResults;
+    }
+    return enrichedResults.filter((item) =>
+      item.streamProviderIds?.some((id) => selectedServiceIds.includes(id))
+    );
+  }, [enrichedResults, onlyMyServices, selectedServiceIds]);
+
   const trimmed = debouncedQuery.trim();
 
   return (
@@ -175,30 +272,67 @@ export function SearchClient({
           </div>
         ) : (
           <>
-            <div className="mb-5 flex items-center justify-between">
-              <h1 className="text-lg font-semibold text-[#F1F5F9]">
-                Results for &ldquo;{trimmed}&rdquo;
-              </h1>
-              {!loading && (
-                <span className="text-xs text-[#94A3B8]">
-                  {results.length}{" "}
-                  {results.length === 1 ? "title" : "titles"}
-                </span>
-              )}
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-lg font-semibold text-[#F1F5F9]">
+                  Results for &ldquo;{trimmed}&rdquo;
+                </h1>
+                {!loading && (
+                  <span className="text-xs text-[#94A3B8]">
+                    {visibleResults.length}{" "}
+                    {visibleResults.length === 1 ? "title" : "titles"}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {loadingAvailability && (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[#94A3B8]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#34D399]" />
+                    Checking your services
+                  </span>
+                )}
+                {hydrated && selectedServiceIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyMyServices((prev) => !prev)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      onlyMyServices
+                        ? "border-[#34D399]/60 bg-[#34D399]/15 text-[#34D399]"
+                        : "border-[#253041] bg-[#151B24] text-[#94A3B8] hover:text-[#F1F5F9]"
+                    }`}
+                  >
+                    Ready on my services
+                  </button>
+                )}
+              </div>
             </div>
 
-            {results.length === 0 && !loading ? (
+            {visibleResults.length === 0 && !loading && !loadingAvailability ? (
               <div className="rounded-2xl border border-white/[0.08] bg-[#151B24] p-10 text-center">
                 <p className="text-base font-medium text-[#F1F5F9]">
-                  No matching titles found.
+                  {onlyMyServices
+                    ? "None of these results are on your selected services."
+                    : "No matching titles found."}
                 </p>
                 <p className="mt-1 text-sm text-[#94A3B8]">
-                  Check the spelling or switch the filter back to All.
+                  {onlyMyServices
+                    ? `Turn off "Ready on my services" to see all options in ${region}.`
+                    : "Check the spelling or switch the filter back to All."}
                 </p>
+                {onlyMyServices && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyMyServices(false)}
+                    className="mt-4 rounded-lg bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#0B0F16]"
+                  >
+                    Show all results
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                {results.map((item) => (
+                {visibleResults.map((item) => (
                   <TitleCard
                     key={`${item.mediaType}-${item.id}`}
                     title={item}
