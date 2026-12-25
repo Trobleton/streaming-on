@@ -9,6 +9,7 @@ import {
   POPULAR_SERVICES,
   type HomeFeedResponse,
   type HomeSection,
+  type RegionCode,
   type SearchFilterType,
   type TitleSummary,
 } from "@/shared/schemas";
@@ -29,12 +30,14 @@ interface HomeClientProps {
   initialFeatured: TitleSummary | null;
   initialSections: HomeSection[];
   initialSource: "tmdb" | "demo";
+  initialRegion: RegionCode;
 }
 
 export function HomeClient({
   initialFeatured,
   initialSections,
   initialSource,
+  initialRegion,
 }: HomeClientProps) {
   const router = useRouter();
   const { hydrated, region } = useRegion();
@@ -76,13 +79,13 @@ export function HomeClient({
   // Always refresh the default SSR cache entry so a redeploy with TMDB_API_KEY
   // immediately replaces any stale demo payload saved in sessionStorage
   useLayoutEffect(() => {
-    const defaultKey = "home:all:US:";
+    const defaultKey = `home:all:${initialRegion}:`;
     if (initialSections.length > 0) {
       setClientCache<HomeFeedResponse>(
         defaultKey,
         {
           type: "all",
-          region: "US",
+          region: initialRegion,
           source: initialSource,
           featured: initialFeatured,
           sections: initialSections,
@@ -90,7 +93,7 @@ export function HomeClient({
         CLIENT_CACHE_TTL.HOME
       );
     }
-  }, [initialFeatured, initialSections, initialSource]);
+  }, [initialFeatured, initialRegion, initialSections, initialSource]);
 
   // Synchronously hydrate from client cache BEFORE paint so navigating back never jumps
   useLayoutEffect(() => {
@@ -115,7 +118,11 @@ export function HomeClient({
       return;
     }
 
-    if (mediaFilter === "all" && region === "US" && providersKey === "") {
+    if (
+      mediaFilter === "all" &&
+      region === initialRegion &&
+      providersKey === ""
+    ) {
       return;
     }
 

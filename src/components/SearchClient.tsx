@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Search as SearchIcon } from "lucide-react";
 import type {
+  RegionCode,
   SearchFilterType,
   SearchResponse,
   TitleSummary,
@@ -24,6 +25,7 @@ interface SearchClientProps {
   initialType: SearchFilterType;
   initialResults: TitleSummary[];
   initialSource: "tmdb" | "demo";
+  initialRegion: RegionCode;
 }
 
 export function SearchClient({
@@ -31,6 +33,7 @@ export function SearchClient({
   initialType,
   initialResults,
   initialSource,
+  initialRegion,
 }: SearchClientProps) {
   const router = useRouter();
   const { hydrated, region } = useRegion();
@@ -47,22 +50,20 @@ export function SearchClient({
   useEffect(() => {
     const trimmed = initialQuery.trim();
     if (trimmed.length >= 2) {
-      const key = `search:${initialType}:US:${trimmed.toLowerCase()}`;
-      if (!getClientCache<SearchResponse>(key)) {
-        setClientCache<SearchResponse>(
-          key,
-          {
-            query: trimmed,
-            type: initialType,
-            region: "US",
-            source: initialSource,
-            results: initialResults,
-          },
-          CLIENT_CACHE_TTL.SEARCH
-        );
-      }
+      const key = `search:${initialType}:${initialRegion}:${trimmed.toLowerCase()}`;
+      setClientCache<SearchResponse>(
+        key,
+        {
+          query: trimmed,
+          type: initialType,
+          region: initialRegion,
+          source: initialSource,
+          results: initialResults,
+        },
+        CLIENT_CACHE_TTL.SEARCH
+      );
     }
-  }, [initialQuery, initialResults, initialSource, initialType]);
+  }, [initialQuery, initialRegion, initialResults, initialSource, initialType]);
 
   // Keep URL parameters in sync with query and type
   useEffect(() => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SearchClient } from "@/components/SearchClient";
 import { getStreamingProvider } from "@/server/providers";
+import { getServerRegion } from "@/server/region";
 import {
   SearchFilterTypeSchema,
   type SearchFilterType,
@@ -37,6 +38,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
     ? parsedType.data
     : "all";
 
+  const region = await getServerRegion();
   const provider = getStreamingProvider();
   let initialResults: TitleSummary[] = [];
 
@@ -45,7 +47,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       initialResults = await provider.search({
         query,
         type: filterType,
-        region: "US",
+        region,
       });
     } catch {
       initialResults = [];
@@ -58,6 +60,7 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
       initialType={filterType}
       initialResults={initialResults}
       initialSource={provider.name}
+      initialRegion={region}
     />
   );
 }
