@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
+import posthog from "posthog-js";
 import {
   CheckCircle2,
   ExternalLink,
@@ -12,6 +13,7 @@ import {
 import {
   getProviderWatchUrl,
   getTmdbImageUrl,
+  type MediaType,
   type ProviderAccessType,
   type WatchAvailability,
   type WatchProvider,
@@ -19,6 +21,8 @@ import {
 import { buildAvailabilitySummary } from "@/shared/seo";
 
 interface WhereToWatchSectionProps {
+  titleId: number;
+  mediaType: MediaType;
   titleName: string;
   titleYear: string | null;
   regionLabel: string;
@@ -174,6 +178,8 @@ function mergeAvailabilityProviders(
 }
 
 export function WhereToWatchSection({
+  titleId,
+  mediaType,
   titleName,
   titleYear,
   regionLabel,
@@ -249,6 +255,23 @@ export function WhereToWatchSection({
     return otherProviders.filter((m) => m.hasPaid);
   }, [effectiveTab, otherProviders]);
 
+  const titleProperties = {
+    title_id: titleId,
+    media_type: mediaType,
+    title: titleName,
+    region: availability.region,
+  };
+
+  const trackProviderClick = (entry: MergedProvider) => {
+    posthog.capture("watch_provider_clicked", {
+      ...titleProperties,
+      provider_id: entry.provider.id,
+      provider: entry.provider.name,
+      offer_types: entry.offers,
+      is_user_service: entry.isUserService,
+    });
+  };
+
   return (
     <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <div className="rounded-2xl border border-[#253041] bg-[#151B24] p-6 sm:p-8">
@@ -275,6 +298,9 @@ export function WhereToWatchSection({
                 href={availability.link}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() =>
+                  posthog.capture("all_offers_link_clicked", titleProperties)
+                }
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#253041] bg-[#0D1117] px-3 py-1.5 text-xs font-medium text-[#F1F5F9] transition-colors hover:border-[#38BDF8]"
               >
                 All offers on TMDB
@@ -358,6 +384,7 @@ export function WhereToWatchSection({
                         href={watchUrl}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={() => trackProviderClick(entry)}
                         className={cardClasses}
                       >
                         {inner}
@@ -402,7 +429,15 @@ export function WhereToWatchSection({
                           type="button"
                           role="tab"
                           aria-selected={effectiveTab === tab.id}
-                          onClick={() => setActiveTab(tab.id)}
+                          onClick={() => {
+                            if (tab.id !== effectiveTab) {
+                              posthog.capture("watch_options_filtered", {
+                                ...titleProperties,
+                                filter: tab.id,
+                              });
+                            }
+                            setActiveTab(tab.id);
+                          }}
                           className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                             effectiveTab === tab.id
                               ? "bg-[#1C2432] text-[#F1F5F9]"
@@ -486,6 +521,7 @@ export function WhereToWatchSection({
                         target="_blank"
                         rel="noreferrer"
                         title={`Open ${titleName} on ${entry.provider.name}`}
+                        onClick={() => trackProviderClick(entry)}
                         className={cardClass}
                       >
                         {content}

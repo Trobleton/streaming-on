@@ -10,9 +10,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@opentelemetry/api-logs": "^0.223.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.303.0",
+    "@opentelemetry/resources": "^3.2.0",
+    "@opentelemetry/sdk-logs": "^3.2.0",
     "hono": "^4.10.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.0",
+    "posthog-js": "1.170.0",
+    "posthog-node": "^6.13.5",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "vaul": "^1.1.2",
