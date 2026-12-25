@@ -228,11 +228,38 @@ export class TmdbProvider implements StreamingProvider {
     return out;
   }
 
+  private async hasWatchOffers(
+    type: MediaType,
+    id: number,
+    region: RegionCode
+  ): Promise<boolean> {
+    try {
+      const data = await this.request<{
+        results?: Record<string, TmdbRegionProvidersRaw>;
+      }>(`/${type}/${id}/watch/providers`);
+      const regional = data.results?.[region];
+      if (!regional) return false;
+      return Boolean(
+        (regional.flatrate && regional.flatrate.length > 0) ||
+          (regional.free && regional.free.length > 0) ||
+          (regional.ads && regional.ads.length > 0) ||
+          (regional.rent && regional.rent.length > 0) ||
+          (regional.buy && regional.buy.length > 0)
+      );
+    } catch {
+      return false;
+    }
+  }
+
   async getHomeFeed(params: {
     type: SearchFilterType;
     region: RegionCode;
     providerIds: number[];
-  }): Promise<{ featured: TitleSummary | null; sections: HomeSection[] }> {
+  }): Promise<{
+    featured: TitleSummary | null;
+    featuredList: TitleSummary[];
+    sections: HomeSection[];
+  }> {
     const includeMovies = params.type === "all" || params.type === "movie";
     const includeTv = params.type === "all" || params.type === "tv";
     const providerQuery = params.providerIds.join("|");
@@ -317,10 +344,39 @@ export class TmdbProvider implements StreamingProvider {
         : Promise.resolve([]),
     ]);
 
-    const featured =
-      trendingItems.find((item) => Boolean(item.backdropPath)) ??
-      trendingItems[0] ??
-      null;
+    // Pick up to 5 watchable titles with backdrops for the Featured hero so
+    // users never click a hero CTA only to find zero watch options.
+    const backdropCandidates = [
+      ...trendingItems,
+      ...popularMovies,
+      ...airingTv,
+    ].filter((item, idx, arr) => {
+      if (!item.backdropPath) return false;
+      return (
+        arr.findIndex(
+          (other) =>
+            other.mediaType === item.mediaType && other.id === item.id
+        ) === idx
+      );
+    });
+
+    const checkBatch = backdropCandidates.slice(0, 12);
+    const offerChecks = await Promise.all(
+      checkBatch.map((item) =>
+        this.hasWatchOffers(item.mediaType, item.id, params.region)
+      )
+    );
+
+    const watchableFeatured = checkBatch
+      .filter((_, idx) => offerChecks[idx])
+      .slice(0, 5);
+
+    const featuredList =
+      watchableFeatured.length > 0
+        ? watchableFeatured
+        : backdropCandidates.slice(0, 5);
+
+    const featured = featuredList[0] ?? trendingItems[0] ?? null;
 
     const sections: HomeSection[] = [];
 
@@ -387,7 +443,7 @@ export class TmdbProvider implements StreamingProvider {
       });
     }
 
-    return { featured, sections };
+    return { featured, featuredList, sections };
   }
 
   async getTitleDetail(params: {

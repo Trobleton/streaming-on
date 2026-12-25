@@ -30,6 +30,7 @@ import {
 
 interface HomeClientProps {
   initialFeatured: TitleSummary | null;
+  initialFeaturedList: TitleSummary[];
   initialSections: HomeSection[];
   initialSource: "tmdb" | "demo";
   initialRegion: RegionCode;
@@ -37,6 +38,7 @@ interface HomeClientProps {
 
 export function HomeClient({
   initialFeatured,
+  initialFeaturedList,
   initialSections,
   initialSource,
   initialRegion,
@@ -51,6 +53,8 @@ export function HomeClient({
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [featured, setFeatured] = useState<TitleSummary | null>(initialFeatured);
+  const [featuredList, setFeaturedList] =
+    useState<TitleSummary[]>(initialFeaturedList);
   const [sections, setSections] = useState<HomeSection[]>(initialSections);
   const [availabilityMap, setAvailabilityMap] = useState<
     Record<string, AvailabilitySnippet>
@@ -93,12 +97,19 @@ export function HomeClient({
           region: initialRegion,
           source: initialSource,
           featured: initialFeatured,
+          featuredList: initialFeaturedList,
           sections: initialSections,
         },
         CLIENT_CACHE_TTL.HOME
       );
     }
-  }, [initialFeatured, initialRegion, initialSections, initialSource]);
+  }, [
+    initialFeatured,
+    initialFeaturedList,
+    initialRegion,
+    initialSections,
+    initialSource,
+  ]);
 
   // Synchronously hydrate from client cache BEFORE paint so navigating back never jumps
   useLayoutEffect(() => {
@@ -106,6 +117,7 @@ export function HomeClient({
     const cached = getClientCache<HomeFeedResponse>(homeCacheKey);
     if (cached && !(cached.source === "demo" && initialSource === "tmdb")) {
       setFeatured(cached.featured);
+      if (cached.featuredList) setFeaturedList(cached.featuredList);
       setSections(cached.sections);
       setSource(cached.source);
     }
@@ -117,6 +129,7 @@ export function HomeClient({
     const cachedHome = getClientCache<HomeFeedResponse>(homeCacheKey);
     if (cachedHome && !(cachedHome.source === "demo" && initialSource === "tmdb")) {
       setFeatured(cachedHome.featured);
+      if (cachedHome.featuredList) setFeaturedList(cachedHome.featuredList);
       setSections(cachedHome.sections);
       setSource(cachedHome.source);
       setError(null);
@@ -151,6 +164,7 @@ export function HomeClient({
         const data = (await res.json()) as HomeFeedResponse;
         setClientCache(homeCacheKey, data, CLIENT_CACHE_TTL.HOME);
         setFeatured(data.featured);
+        setFeaturedList(data.featuredList ?? []);
         setSections(data.sections);
         setSource(data.source);
       } catch (err) {
@@ -253,8 +267,9 @@ export function HomeClient({
     }));
   }, [availabilityMap, sections]);
 
-  // Build up to 5 featured titles with widescreen backdrops for the rotating hero
+  // Use server-verified watchable featuredList (falling back to trending backdrops if absent)
   const featuredTitles = useMemo(() => {
+    if (featuredList.length > 0) return featuredList;
     const trendingSection = sections.find((s) => s.id === "trending");
     const candidates = [
       ...(featured ? [featured] : []),
@@ -270,7 +285,7 @@ export function HomeClient({
       if (unique.length >= 5) break;
     }
     return unique.length > 0 ? unique : featured ? [featured] : [];
-  }, [featured, sections]);
+  }, [featured, featuredList, sections]);
 
   return (
     <div className="pb-12">

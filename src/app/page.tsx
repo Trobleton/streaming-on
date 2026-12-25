@@ -8,6 +8,7 @@ export const revalidate = 3600;
 export default async function HomePage() {
   const provider = getStreamingProvider();
   let initialFeatured: TitleSummary | null = null;
+  let initialFeaturedList: TitleSummary[] = [];
   let initialSections: HomeSection[] = [];
 
   try {
@@ -17,9 +18,11 @@ export default async function HomePage() {
       providerIds: [],
     });
     initialFeatured = feed.featured;
+    initialFeaturedList = feed.featuredList;
     initialSections = feed.sections;
   } catch {
     initialFeatured = null;
+    initialFeaturedList = [];
     initialSections = [];
   }
 
@@ -33,6 +36,7 @@ export default async function HomePage() {
       />
       <HomeClient
         initialFeatured={initialFeatured}
+        initialFeaturedList={initialFeaturedList}
         initialSections={initialSections}
         initialSource={provider.name}
         initialRegion="US"

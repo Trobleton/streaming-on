@@ -311,12 +311,19 @@ export class DemoProvider implements StreamingProvider {
     type: SearchFilterType;
     region: RegionCode;
     providerIds: number[];
-  }): Promise<{ featured: TitleSummary | null; sections: HomeSection[] }> {
+  }): Promise<{
+    featured: TitleSummary | null;
+    featuredList: TitleSummary[];
+    sections: HomeSection[];
+  }> {
     const pool = DEMO_CATALOG.filter(
       (item) => params.type === "all" || item.mediaType === params.type
     ).map(toSummary);
 
-    const featured = pool[0] ?? null;
+    const featuredList = pool
+      .filter((item) => Boolean(item.backdropPath))
+      .slice(0, 5);
+    const featured = featuredList[0] ?? pool[0] ?? null;
     const sections: HomeSection[] = [];
 
     if (pool.length > 0) {
@@ -383,7 +390,7 @@ export class DemoProvider implements StreamingProvider {
       });
     }
 
-    return { featured, sections };
+    return { featured, featuredList, sections };
   }
 
   async getTitleDetail(params: {
