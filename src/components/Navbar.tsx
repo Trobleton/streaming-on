@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import {
   Bookmark,
   ChevronDown,
@@ -198,6 +199,31 @@ export function Navbar() {
             </select>
             <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[#CBD5E1]" />
           </label>
+
+          {/* Clerk Auth Controls */}
+          <Show when="signed-out">
+            <SignInButton mode="modal">
+              <button
+                type="button"
+                className="inline-flex h-9 items-center rounded-xl border border-white/[0.1] bg-white/[0.06] px-3 text-xs font-semibold text-[#E2E8F0] backdrop-blur-md transition-colors hover:border-white/[0.2] hover:bg-white/[0.1] sm:text-sm"
+              >
+                Sign in
+              </button>
+            </SignInButton>
+            <SignUpButton mode="modal">
+              <button
+                type="button"
+                className="hidden h-9 items-center rounded-xl bg-[#38BDF8] px-3 text-xs font-semibold text-[#0B0F16] transition-colors hover:bg-[#7DD3FC] sm:inline-flex sm:text-sm"
+              >
+                Sign up
+              </button>
+            </SignUpButton>
+          </Show>
+          <Show when="signed-in">
+            <div className="flex h-9 items-center pl-1">
+              <UserButton />
+            </div>
+          </Show>
         </div>
         </header>
       </div>
