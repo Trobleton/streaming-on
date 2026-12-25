@@ -164,6 +164,7 @@ export const TitleDetailSchema = TitleSummarySchema.extend({
   episodeCount: z.number().nullable(),
   genres: z.array(z.string()),
   status: z.string().nullable(),
+  voteCount: z.number().nullable().optional(),
   availability: WatchAvailabilitySchema,
 });
 export type TitleDetail = z.infer<typeof TitleDetailSchema>;

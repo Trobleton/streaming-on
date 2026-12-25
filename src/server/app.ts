@@ -45,6 +45,10 @@ apiApp.get("/v1/health", (c) => {
 });
 
 apiApp.get("/v1/providers", (c) => {
+  c.header(
+    "Cache-Control",
+    "public, s-maxage=86400, stale-while-revalidate=604800"
+  );
   return c.json({
     regions: SUPPORTED_REGIONS,
     services: POPULAR_SERVICES,
@@ -69,6 +73,10 @@ apiApp.get("/v1/search", async (c) => {
 
   const provider = getStreamingProvider();
   c.header("X-Data-Source", provider.name);
+  c.header(
+    "Cache-Control",
+    "public, s-maxage=3600, stale-while-revalidate=86400"
+  );
 
   if (query.length < 2) {
     const empty: SearchResponse = {
@@ -136,6 +144,10 @@ apiApp.get("/v1/home", async (c) => {
 
   const provider = getStreamingProvider();
   c.header("X-Data-Source", provider.name);
+  c.header(
+    "Cache-Control",
+    "public, s-maxage=3600, stale-while-revalidate=86400"
+  );
 
   const cacheKey = `home:${provider.name}:${typeResult.data}:${regionResult.data}:${providerIds.join(",")}`;
   const cached = await cacheStore.get<HomeFeedResponse>(cacheKey);
@@ -186,6 +198,10 @@ apiApp.get("/v1/trending", async (c) => {
 
   const provider = getStreamingProvider();
   c.header("X-Data-Source", provider.name);
+  c.header(
+    "Cache-Control",
+    "public, s-maxage=3600, stale-while-revalidate=86400"
+  );
 
   const cacheKey = `trending:${provider.name}:${typeResult.data}:${windowResult.data}:${regionResult.data}`;
   const cached = await cacheStore.get<TrendingResponse>(cacheKey);
@@ -232,6 +248,10 @@ apiApp.get("/v1/titles/:type/:id", async (c) => {
 
   const provider = getStreamingProvider();
   c.header("X-Data-Source", provider.name);
+  c.header(
+    "Cache-Control",
+    "public, s-maxage=3600, stale-while-revalidate=86400"
+  );
 
   const cacheKey = `title:${provider.name}:${typeResult.data}:${id}:${regionResult.data}`;
   const cached = await cacheStore.get<TitleDetailResponse>(cacheKey);

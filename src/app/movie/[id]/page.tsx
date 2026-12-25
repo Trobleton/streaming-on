@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TitleDetailClient } from "@/components/TitleDetailClient";
-import { getStreamingProvider } from "@/server/providers";
+import { getCachedTitleDetail } from "@/server/queries";
 import { getTmdbImageUrl } from "@/shared/schemas";
 import {
   buildAvailabilitySummary,
@@ -21,12 +21,7 @@ export async function generateMetadata({
   const numericId = parseTitleIdParam(id);
   if (!numericId) return { title: "Movie not found" };
 
-  const provider = getStreamingProvider();
-  const title = await provider.getTitleDetail({
-    type: "movie",
-    id: numericId,
-    region: "US",
-  });
+  const { title } = await getCachedTitleDetail("movie", numericId, "US");
   if (!title) return { title: "Movie not found" };
 
   const yearPart = title.year ? ` (${title.year})` : "";
@@ -74,12 +69,11 @@ export default async function MovieDetailPage({
     notFound();
   }
 
-  const provider = getStreamingProvider();
-  const title = await provider.getTitleDetail({
-    type: "movie",
-    id: numericId,
-    region: "US",
-  });
+  const { title, source } = await getCachedTitleDetail(
+    "movie",
+    numericId,
+    "US"
+  );
 
   if (!title) {
     notFound();
@@ -93,7 +87,7 @@ export default async function MovieDetailPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <TitleDetailClient initialTitle={title} initialSource={provider.name} />
+      <TitleDetailClient initialTitle={title} initialSource={source} />
     </>
   );
 }
