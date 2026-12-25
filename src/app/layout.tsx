@@ -4,7 +4,6 @@ import { Footer } from "@/components/Footer";
 import { Navbar } from "@/components/Navbar";
 import { PreferencesProvider } from "@/components/PreferencesProvider";
 import { ViewTransitionProvider } from "@/components/ViewTransitionProvider";
-import { getServerRegion } from "@/server/region";
 import { getSiteUrl } from "@/shared/seo";
 import "./globals.css";
 
@@ -48,17 +47,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const serverRegion = await getServerRegion();
-
   return (
     <html lang="en" className={plusJakarta.variable}>
       <body className="flex min-h-dvh flex-col bg-[#0D1117] text-[#F1F5F9]">
-        <PreferencesProvider initialRegion={serverRegion}>
+        <PreferencesProvider>
           <ViewTransitionProvider>
             <Navbar />
             <main className="flex-1">{children}</main>

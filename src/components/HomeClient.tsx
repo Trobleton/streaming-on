@@ -225,8 +225,11 @@ export function HomeClient({
         )}
 
         {/* Discovery Home View */}
-        <div className="mt-6 flex flex-col gap-10">
-          {/* Tactile SpotlightCard Services Onboarding Strip */}
+        <div className="mt-8 flex flex-col gap-10">
+          {/* First Rail (Trending today) always stays anchored at the top with zero shift */}
+          {sections[0] && <PosterRail section={sections[0]} />}
+
+          {/* Services Onboarding Strip sits right below Trending today (same slot as "Streaming on your services") */}
           {hydrated && selectedServiceIds.length === 0 && (
             <SpotlightCard
               spotlightColor="rgba(52, 211, 153, 0.14)"
@@ -284,12 +287,10 @@ export function HomeClient({
             </SpotlightCard>
           )}
 
-          {/* Curated Horizontal Poster Rails */}
-          <div className="flex flex-col gap-10">
-            {sections.map((section) => (
-              <PosterRail key={section.id} section={section} />
-            ))}
-          </div>
+          {/* Remaining Curated Horizontal Poster Rails (including "Streaming on your services") */}
+          {sections.slice(1).map((section) => (
+            <PosterRail key={section.id} section={section} />
+          ))}
         </div>
       </div>
 
