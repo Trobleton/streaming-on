@@ -87,15 +87,16 @@ export function Navbar() {
         />
 
         <header className="relative mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
-        {/* Left: Brand */}
+        {/* Left: Brand (icon-only on mobile for breathing room) */}
         <Link
           href="/"
-          className="group flex shrink-0 items-center gap-1.5 text-[#F1F5F9] sm:gap-2.5"
+          aria-label="Streaming On"
+          className="group flex shrink-0 items-center gap-2 text-[#F1F5F9] sm:gap-2.5"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-[#38BDF8] to-[#0284C7] text-[#0D1117] shadow-[0_0_20px_-4px_rgba(56,189,248,0.7)] transition-transform duration-200 group-hover:scale-105 sm:h-8 sm:w-8 sm:rounded-xl">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#38BDF8] to-[#0284C7] text-[#0D1117] shadow-[0_0_20px_-4px_rgba(56,189,248,0.7)] transition-transform duration-200 group-hover:scale-105">
             <Play className="h-3.5 w-3.5 fill-current" />
           </span>
-          <span className="whitespace-nowrap text-sm font-bold tracking-tight sm:text-base">
+          <span className="hidden whitespace-nowrap text-base font-bold tracking-tight sm:inline">
             Streaming On
           </span>
         </Link>
