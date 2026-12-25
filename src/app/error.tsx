@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { startTransition, useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import posthog from "posthog-js";
@@ -12,6 +13,8 @@ export default function RouteError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const router = useRouter();
+
   useEffect(() => {
     posthog.captureException(error);
   }, [error]);
@@ -31,7 +34,10 @@ export default function RouteError({
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
-          onClick={reset}
+          onClick={() => startTransition(() => {
+            router.refresh();
+            reset();
+          })}
           className="inline-flex items-center gap-2 rounded-xl bg-[#38BDF8] px-4 py-2.5 text-sm font-semibold text-[#0B0F16] transition-colors hover:bg-[#7DD3FC]"
         >
           <RotateCcw className="h-4 w-4" />

@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ExternalLink,
   Info,
-  Loader2,
   Play,
 } from "lucide-react";
 import {
@@ -28,7 +27,6 @@ interface WhereToWatchSectionProps {
   regionLabel: string;
   availability: WatchAvailability;
   selectedServiceIds: number[];
-  refreshingRegion: boolean;
 }
 
 interface MergedProvider {
@@ -185,7 +183,6 @@ export function WhereToWatchSection({
   regionLabel,
   availability,
   selectedServiceIds,
-  refreshingRegion,
 }: WhereToWatchSectionProps) {
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
 
@@ -287,12 +284,6 @@ export function WhereToWatchSection({
           </div>
 
           <div className="flex items-center gap-3">
-            {refreshingRegion && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-[#94A3B8]">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#38BDF8]" />
-                Updating region
-              </span>
-            )}
             {availability.link && (
               <a
                 href={availability.link}

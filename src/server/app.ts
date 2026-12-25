@@ -18,6 +18,7 @@ import { CACHE_TTL, cacheStore } from "./cache";
 import { getPostHogClient } from "./posthog";
 import { logToPostHog } from "./posthog-logs";
 import { getStreamingProvider } from "./providers";
+import { getCachedTitleDetail } from "./queries";
 import { rateLimit } from "./rate-limit";
 
 /**
@@ -303,44 +304,31 @@ apiApp.get("/v1/availability", async (c) => {
   );
 
   const items: Record<string, AvailabilitySnippet> = {};
-
+  const failed: string[] = [];
   await Promise.all(
     parsedItems.map(async ({ key, type, id }) => {
-      const cacheKey = `title:${provider.name}:${type}:${id}:${regionResult.data}`;
-      let detail = (await cacheStore.get<TitleDetailResponse>(cacheKey))?.title;
-
-      if (!detail) {
-        const fetched = await provider.getTitleDetail({
-          type,
-          id,
-          region: regionResult.data,
+      try {
+        const offers = await provider.getAvailability({
+          type, id, region: regionResult.data,
         });
-        if (fetched) {
-          detail = fetched;
-          await cacheStore.set(
-            cacheKey,
-            { source: provider.name, title: fetched } satisfies TitleDetailResponse,
-            CACHE_TTL.TITLE_DETAIL
-          );
-        }
-      }
-
-      if (detail) {
+        if (!offers) return;
         items[key] = {
-          stream: detail.availability.stream,
-          free: detail.availability.free,
-          hasRentOrBuy:
-            detail.availability.rent.length > 0 ||
-            detail.availability.buy.length > 0,
+          stream: offers.stream,
+          free: offers.free,
+          hasRentOrBuy: offers.rent.length > 0 || offers.buy.length > 0,
         };
+      } catch {
+        failed.push(key);
       }
     })
   );
 
+  if (failed.length) c.header("Cache-Control", "no-store");
   const payload: BatchAvailabilityResponse = {
     region: regionResult.data,
     source: provider.name,
     items,
+    failed: failed.length ? failed : undefined,
   };
 
   return c.json(payload);
@@ -370,18 +358,9 @@ apiApp.get("/v1/titles/:type/:id", async (c) => {
     "public, s-maxage=3600, stale-while-revalidate=86400"
   );
 
-  const cacheKey = `title:${provider.name}:${typeResult.data}:${id}:${regionResult.data}`;
-  const cached = await cacheStore.get<TitleDetailResponse>(cacheKey);
-  if (cached) {
-    c.header("X-Cache", "HIT");
-    return c.json(cached);
-  }
-
-  const title = await provider.getTitleDetail({
-    type: typeResult.data,
-    id,
-    region: regionResult.data,
-  });
+  const { title, cacheHit } = await getCachedTitleDetail(
+    typeResult.data, id, regionResult.data
+  );
 
   if (!title) {
     logToPostHog("WARN", "title not found", {
@@ -397,12 +376,12 @@ apiApp.get("/v1/titles/:type/:id", async (c) => {
     title,
   };
 
-  await cacheStore.set(cacheKey, payload, CACHE_TTL.TITLE_DETAIL);
-  c.header("X-Cache", "MISS");
+  c.header("X-Cache", cacheHit ? "HIT" : "MISS");
   return c.json(payload);
 });
 
 apiApp.onError(async (err, c) => {
+  c.header("Cache-Control", "no-store");
   console.error("[Streaming On API Error]", err);
   const distinctId = c.req.header("x-posthog-distinct-id");
   const sessionId = c.req.header("x-posthog-session-id");

@@ -12,15 +12,14 @@ import {
   setClientCache,
 } from "@/lib/client-cache";
 
-const inFlightRequests = new Map<
-  string,
-  Promise<Record<string, AvailabilitySnippet>>
->();
+type Batch = Pick<BatchAvailabilityResponse, "items" | "failed">;
+
+const inFlightRequests = new Map<string, Promise<Batch>>();
 
 async function fetchAvailabilityChunk(
   chunk: string[],
   region: RegionCode
-): Promise<Record<string, AvailabilitySnippet>> {
+): Promise<Batch> {
   const dedupeKey = `${region}:${chunk.join(",")}`;
   const existing = inFlightRequests.get(dedupeKey);
   if (existing) return existing;
@@ -32,14 +31,15 @@ async function fetchAvailabilityChunk(
         region,
       });
       const res = await fetch(`/api/v1/availability?${params.toString()}`);
-      if (!res.ok) return {};
+      if (!res.ok) return { items: {}, failed: chunk };
       const data = (await res.json()) as BatchAvailabilityResponse;
+      if (data.region !== region) return { items: {}, failed: chunk };
       for (const [k, snippet] of Object.entries(data.items)) {
         setClientCache(`avail:${region}:${k}`, snippet, CLIENT_CACHE_TTL.TITLE);
       }
-      return data.items;
+      return data;
     } catch {
-      return {};
+      return { items: {}, failed: chunk };
     } finally {
       inFlightRequests.delete(dedupeKey);
     }
@@ -58,25 +58,24 @@ export function useBatchAvailability(
   itemKeys: string[],
   region: RegionCode,
   enabled = true
-): {
-  availabilityMap: Record<string, AvailabilitySnippet>;
-  loading: boolean;
-} {
-  const [availabilityMap, setAvailabilityMap] = useState<
-    Record<string, AvailabilitySnippet>
-  >({});
-  const [loading, setLoading] = useState(false);
+) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    availabilityMap: Record<string, AvailabilitySnippet>;
+    loading: boolean;
+    failed: boolean;
+  }>();
 
   const normalizedKey = useMemo(
     () => Array.from(new Set(itemKeys)).join(","),
     [itemKeys]
   );
 
+  const requestKey = enabled && normalizedKey ? `${region}:${normalizedKey}` : "";
+
   useEffect(() => {
-    if (!enabled || !normalizedKey) {
-      setLoading(false);
-      return;
-    }
+    if (!requestKey) return;
 
     const keys = normalizedKey.split(",");
     const cachedHits: Record<string, AvailabilitySnippet> = {};
@@ -93,50 +92,44 @@ export function useBatchAvailability(
       }
     }
 
-    if (Object.keys(cachedHits).length > 0) {
-      setAvailabilityMap((prev) => ({ ...prev, ...cachedHits }));
-    }
-
-    if (missingKeys.length === 0) {
-      setLoading(false);
-      return;
-    }
+    setResult({
+      key: requestKey,
+      availabilityMap: cachedHits,
+      loading: missingKeys.length > 0,
+      failed: false,
+    });
+    if (missingKeys.length === 0) return;
 
     let cancelled = false;
 
     async function loadMissing() {
-      setLoading(true);
-      try {
-        const chunks: string[][] = [];
-        for (let i = 0; i < missingKeys.length; i += 24) {
-          chunks.push(missingKeys.slice(i, i + 24));
-        }
-
-        const results = await Promise.all(
-          chunks.map((chunk) => fetchAvailabilityChunk(chunk, region))
-        );
-
-        if (!cancelled) {
-          const merged: Record<string, AvailabilitySnippet> = {};
-          for (const batch of results) {
-            Object.assign(merged, batch);
-          }
-          if (Object.keys(merged).length > 0) {
-            setAvailabilityMap((prev) => ({ ...prev, ...merged }));
-          }
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+      const requests: Promise<Batch>[] = [];
+      for (let i = 0; i < missingKeys.length; i += 24) {
+        requests.push(fetchAvailabilityChunk(missingKeys.slice(i, i + 24), region));
       }
+      const batches = await Promise.all(requests);
+      if (cancelled) return;
+      const merged = { ...cachedHits };
+      for (const batch of batches) Object.assign(merged, batch.items);
+      setResult({
+        key: requestKey,
+        availabilityMap: merged,
+        loading: false,
+        failed: batches.some((batch) => batch.failed?.length),
+      });
     }
 
     loadMissing();
     return () => {
       cancelled = true;
     };
-  }, [enabled, normalizedKey, region]);
+  }, [requestKey, normalizedKey, region, attempt]);
 
-  return { availabilityMap, loading };
+  const current = result?.key === requestKey ? result : undefined;
+  return {
+    availabilityMap: current?.availabilityMap ?? {},
+    loading: current?.loading ?? Boolean(requestKey),
+    failed: current?.failed ?? false,
+    retry: () => setAttempt((n) => n + 1),
+  };
 }

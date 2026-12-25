@@ -6,7 +6,14 @@ import type {
   TitleDetail,
   TitleSummary,
   TrendingWindow,
+  WatchAvailability,
 } from "@/shared/schemas";
+
+export interface TitleLookup {
+  type: MediaType;
+  id: number;
+  region: RegionCode;
+}
 
 export interface StreamingProvider {
   readonly name: "tmdb" | "demo";
@@ -33,9 +40,6 @@ export interface StreamingProvider {
     sections: HomeSection[];
   }>;
 
-  getTitleDetail(params: {
-    type: MediaType;
-    id: number;
-    region: RegionCode;
-  }): Promise<TitleDetail | null>;
+  getAvailability(params: TitleLookup): Promise<WatchAvailability | null>;
+  getTitleDetail(params: TitleLookup): Promise<TitleDetail | null>;
 }

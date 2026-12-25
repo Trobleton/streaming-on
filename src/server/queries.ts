@@ -13,13 +13,13 @@ export const getCachedTitleDetail = cache(
     type: MediaType,
     id: number,
     region: RegionCode = "US"
-  ): Promise<{ title: TitleDetail | null; source: "tmdb" | "demo" }> => {
+  ): Promise<{ title: TitleDetail | null; source: "tmdb" | "demo"; cacheHit: boolean }> => {
     const provider = getStreamingProvider();
     const cacheKey = `title-detail:${provider.name}:${type}:${id}:${region}`;
 
     const cached = await cacheStore.get<TitleDetail>(cacheKey);
     if (cached) {
-      return { title: cached, source: provider.name };
+      return { title: cached, source: provider.name, cacheHit: true };
     }
 
     const title = await provider.getTitleDetail({ type, id, region });
@@ -27,6 +27,6 @@ export const getCachedTitleDetail = cache(
       await cacheStore.set(cacheKey, title, CACHE_TTL.TITLE_DETAIL);
     }
 
-    return { title, source: provider.name };
+    return { title, source: provider.name, cacheHit: false };
   }
 );

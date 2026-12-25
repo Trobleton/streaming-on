@@ -7,6 +7,7 @@ import { Navbar } from "@/components/Navbar";
 import { PreferencesProvider } from "@/components/PreferencesProvider";
 import { ViewTransitionProvider } from "@/components/ViewTransitionProvider";
 import { getSiteUrl } from "@/shared/seo";
+import { getServerRegion } from "@/server/region";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -49,7 +50,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
@@ -58,7 +59,7 @@ export default function RootLayout({
     <html lang="en" className={plusJakarta.variable}>
       <body className="flex min-h-dvh flex-col bg-[#0D1117] text-[#F1F5F9]">
         <ClerkProvider>
-          <PreferencesProvider>
+          <PreferencesProvider initialRegion={await getServerRegion()}>
           <ViewTransitionProvider>
           <Navbar />
           <main className="flex-1">{children}</main>

@@ -51,11 +51,17 @@ export function HomeClient({
   const [mediaFilter, setMediaFilter] = useState<SearchFilterType>("all");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const [featured, setFeatured] = useState<TitleSummary | null>(initialFeatured);
-  const [featuredList, setFeaturedList] =
-    useState<TitleSummary[]>(initialFeaturedList);
-  const [sections, setSections] = useState<HomeSection[]>(initialSections);
-  const [source, setSource] = useState<"tmdb" | "demo">(initialSource);
+  const [feed, setFeed] = useState<HomeFeedResponse>({
+    type: "all",
+    region: initialRegion,
+    source: initialSource,
+    featured: initialFeatured,
+    featuredList: initialFeaturedList,
+    sections: initialSections,
+  });
+  const [attempt, setAttempt] = useState(0);
+  const { featured, featuredList = [], sections, source } =
+    feed.region === region ? feed : { featured: null, sections: [], source: initialSource };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -107,36 +113,14 @@ export function HomeClient({
     initialSource,
   ]);
 
-  // Synchronously hydrate from client cache BEFORE paint so navigating back never jumps
   useLayoutEffect(() => {
     if (!hydrated) return;
+
     const cached = getClientCache<HomeFeedResponse>(homeCacheKey);
     if (cached && !(cached.source === "demo" && initialSource === "tmdb")) {
-      setFeatured(cached.featured);
-      if (cached.featuredList) setFeaturedList(cached.featuredList);
-      setSections(cached.sections);
-      setSource(cached.source);
-    }
-  }, [homeCacheKey, hydrated, initialSource]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-
-    const cachedHome = getClientCache<HomeFeedResponse>(homeCacheKey);
-    if (cachedHome && !(cachedHome.source === "demo" && initialSource === "tmdb")) {
-      setFeatured(cachedHome.featured);
-      if (cachedHome.featuredList) setFeaturedList(cachedHome.featuredList);
-      setSections(cachedHome.sections);
-      setSource(cachedHome.source);
+      setFeed(cached);
+      setLoading(false);
       setError(null);
-      return;
-    }
-
-    if (
-      mediaFilter === "all" &&
-      region === initialRegion &&
-      providersKey === ""
-    ) {
       return;
     }
 
@@ -158,13 +142,12 @@ export function HomeClient({
         });
         if (!res.ok) throw new Error("Could not load discovery feed.");
         const data = (await res.json()) as HomeFeedResponse;
+        if (controller.signal.aborted) return;
+        if (data.region !== region) throw new Error("Unexpected region.");
         setClientCache(homeCacheKey, data, CLIENT_CACHE_TTL.HOME);
-        setFeatured(data.featured);
-        setFeaturedList(data.featuredList ?? []);
-        setSections(data.sections);
-        setSource(data.source);
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
+        setFeed(data);
+      } catch {
+        if (!controller.signal.aborted) {
           setError("Could not reach the streaming catalog. Try again shortly.");
         }
       } finally {
@@ -176,7 +159,7 @@ export function HomeClient({
 
     load();
     return () => controller.abort();
-  }, [homeCacheKey, hydrated, mediaFilter, providersKey, region]);
+  }, [homeCacheKey, hydrated, mediaFilter, providersKey, region, initialSource, attempt]);
 
   // Quietly batch-check regional availability for the top Trending rail so
   // unreleased/unavailable titles show a subtle "Not available" badge
@@ -187,7 +170,11 @@ export function HomeClient({
       .map((item) => `${item.mediaType}:${item.id}`);
   }, [sections]);
 
-  const { availabilityMap } = useBatchAvailability(
+  const {
+    availabilityMap,
+    failed: availabilityFailed,
+    retry: retryAvailability,
+  } = useBatchAvailability(
     trendingKeys,
     region,
     hydrated && trendingKeys.length > 0
@@ -273,9 +260,16 @@ export function HomeClient({
           </div>
         )}
 
-        {error && (
+        {(error || availabilityFailed) && (
           <div className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-200">
-            {error}
+            {error ?? `Could not check some streaming options in ${region}.`}{" "}
+            <button
+              type="button"
+              className="underline"
+              onClick={error ? () => setAttempt((n) => n + 1) : retryAvailability}
+            >
+              Try again
+            </button>
           </div>
         )}
 

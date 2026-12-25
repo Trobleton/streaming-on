@@ -54,7 +54,8 @@ export function TitleDetailClient({
   const posterRef = useRef<HTMLDivElement>(null);
 
   const [title, setTitle] = useState<TitleDetail>(initialTitle);
-  const [refreshingRegion, setRefreshingRegion] = useState(false);
+  const [regionError, setRegionError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [trailerOpen, setTrailerOpen] = useState(false);
 
   // Play forward FLIP morph if the detail page mounted directly (e.g. prefetched hit)
@@ -68,7 +69,12 @@ export function TitleDetailClient({
 
   // Sync availability whenever the user switches regions in the header (with client cache)
   useEffect(() => {
+    setRegionError(false);
     if (!hydrated || region === title.availability.region) return;
+    if (region === initialTitle.availability.region) {
+      setTitle(initialTitle);
+      return;
+    }
     const cacheKey = `title:${initialTitle.mediaType}:${initialTitle.id}:${region}`;
     const cached = getClientCache<TitleDetail>(cacheKey);
     if (cached) {
@@ -79,28 +85,25 @@ export function TitleDetailClient({
     const controller = new AbortController();
 
     async function refreshForRegion() {
-      setRefreshingRegion(true);
       try {
         const res = await fetch(
           `/api/v1/titles/${initialTitle.mediaType}/${initialTitle.id}?region=${region}`,
           { signal: controller.signal }
         );
-        if (!res.ok) return;
+        if (!res.ok) throw new Error("Could not load offers.");
         const data = (await res.json()) as TitleDetailResponse;
+        if (controller.signal.aborted) return;
+        if (data.title.availability.region !== region) throw new Error("Unexpected region.");
         setClientCache(cacheKey, data.title, CLIENT_CACHE_TTL.TITLE);
         setTitle(data.title);
       } catch {
-        // Keep previous data on abort or transient failure
-      } finally {
-        if (!controller.signal.aborted) {
-          setRefreshingRegion(false);
-        }
+        if (!controller.signal.aborted) setRegionError(true);
       }
     }
 
     refreshForRegion();
     return () => controller.abort();
-  }, [hydrated, initialTitle.id, initialTitle.mediaType, region, title.availability.region]);
+  }, [hydrated, initialTitle, region, title.availability.region, attempt]);
 
   const saved = hydrated && isInWatchlist(title.id, title.mediaType);
   const watched = hydrated && isWatched(title.id, title.mediaType);
@@ -109,8 +112,7 @@ export function TitleDetailClient({
   const backdropUrl = getTmdbImageUrl(title.backdropPath, "w1280");
 
   const regionLabel =
-    SUPPORTED_REGIONS.find((r) => r.code === title.availability.region)
-      ?.label ?? title.availability.region;
+    SUPPORTED_REGIONS.find((r) => r.code === region)?.label ?? region;
 
   return (
     <div>
@@ -291,16 +293,34 @@ export function TitleDetailClient({
 
       {/* Where to Watch section */}
       <div className="animate-content-fade" style={{ animationDelay: "70ms" }}>
-        <WhereToWatchSection
-          titleId={title.id}
-          mediaType={title.mediaType}
-          titleName={title.title}
-          titleYear={title.year}
-          regionLabel={regionLabel}
-          availability={title.availability}
-          selectedServiceIds={hydrated ? selectedServiceIds : []}
-          refreshingRegion={refreshingRegion}
-        />
+        {title.availability.region === region ? (
+          <WhereToWatchSection
+            titleId={title.id}
+            mediaType={title.mediaType}
+            titleName={title.title}
+            titleYear={title.year}
+            regionLabel={regionLabel}
+            availability={title.availability}
+            selectedServiceIds={hydrated ? selectedServiceIds : []}
+          />
+        ) : (
+          <p role="status" className="mx-auto max-w-6xl px-4 py-10 text-sm text-[#CBD5E1] sm:px-6">
+            {regionError ? (
+              <>
+                Could not check availability in {regionLabel}.{" "}
+                <button
+                  type="button"
+                  className="text-[#38BDF8] underline"
+                  onClick={() => setAttempt((n) => n + 1)}
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <>Checking availability in {regionLabel}...</>
+            )}
+          </p>
+        )}
       </div>
 
       {/* More Like This recommendations rail */}

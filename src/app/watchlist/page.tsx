@@ -29,12 +29,12 @@ export default function WatchlistPage() {
     [watchlist]
   );
 
-  const { availabilityMap, loading: loadingAvailability } =
-    useBatchAvailability(
-      watchlistKeys,
-      region,
-      hydrated && watchlistKeys.length > 0
-    );
+  const {
+    availabilityMap,
+    loading: loadingAvailability,
+    failed: availabilityFailed,
+    retry: retryAvailability,
+  } = useBatchAvailability(watchlistKeys, region, hydrated);
 
   const unwatched = watchlist.filter((item) => !item.watched);
   const watched = watchlist.filter((item) => item.watched);
@@ -135,7 +135,16 @@ export default function WatchlistPage() {
         </div>
       </div>
 
-      {!hydrated ? (
+      {availabilityFailed && (
+        <p role="status" className="mt-6 text-sm text-red-200">
+          Could not check some streaming options in {region}.{" "}
+          <button type="button" className="underline" onClick={retryAvailability}>
+            Try again
+          </button>
+        </p>
+      )}
+
+      {!hydrated || (onlyMyServices && loadingAvailability && !activeItems.length) ? (
         <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((n) => (
             <div
@@ -144,7 +153,7 @@ export default function WatchlistPage() {
             />
           ))}
         </div>
-      ) : activeItems.length === 0 ? (
+      ) : activeItems.length === 0 && !(onlyMyServices && availabilityFailed) ? (
         <div className="mt-10 rounded-2xl border border-[#253041] bg-[#151B24] p-12 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#253041] bg-[#0D1117] text-[#38BDF8]">
             <Bookmark className="h-5 w-5" />
@@ -275,7 +284,9 @@ export default function WatchlistPage() {
 
                     {/* Compact regional streaming availability row */}
                     <div className="mt-2.5 flex min-h-[24px] flex-wrap items-center gap-1.5">
-                      {!avail ? (
+                      {!avail && !loadingAvailability ? (
+                        <span className="text-xs text-[#94A3B8]">Availability unknown</span>
+                      ) : !avail ? (
                         <span className="h-5 w-24 animate-pulse rounded bg-[#1C2432]" />
                       ) : sortedProviders.length > 0 ? (
                         <>

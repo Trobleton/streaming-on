@@ -5,7 +5,6 @@ import { getServerRegion } from "@/server/region";
 import {
   SearchFilterTypeSchema,
   type SearchFilterType,
-  type TitleSummary,
 } from "@/shared/schemas";
 
 interface SearchPageProps {
@@ -40,19 +39,9 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   const region = await getServerRegion();
   const provider = getStreamingProvider();
-  let initialResults: TitleSummary[] = [];
-
-  if (query.length >= 2) {
-    try {
-      initialResults = await provider.search({
-        query,
-        type: filterType,
-        region,
-      });
-    } catch {
-      initialResults = [];
-    }
-  }
+  const initialResults = query.length >= 2
+    ? await provider.search({ query, type: filterType, region })
+    : [];
 
   return (
     <SearchClient

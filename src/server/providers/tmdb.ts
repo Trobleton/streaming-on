@@ -10,9 +10,16 @@ import type {
   WatchAvailability,
   WatchProvider,
 } from "@/shared/schemas";
-import type { StreamingProvider } from "./types";
+import { CACHE_TTL, cacheStore } from "../cache";
+import type { StreamingProvider, TitleLookup } from "./types";
 
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
+
+class TmdbNotFound extends Error {}
+
+interface TmdbOffers {
+  results: Record<string, TmdbRegionProvidersRaw>;
+}
 
 interface TmdbListItem {
   id: number;
@@ -58,9 +65,7 @@ interface TmdbDetailRaw extends TmdbListItem {
   genres?: { id: number; name: string }[];
   status?: string | null;
   vote_count?: number | null;
-  "watch/providers"?: {
-    results?: Record<string, TmdbRegionProvidersRaw>;
-  };
+  "watch/providers"?: TmdbOffers;
   videos?: {
     results?: TmdbVideoRaw[];
   };
@@ -110,6 +115,39 @@ function mapProviders(
   return result;
 }
 
+function availabilityKey({ type, id, region }: TitleLookup) {
+  return `availability:tmdb:${type}:${id}:${region}`;
+}
+
+async function cacheAvailability(params: TitleLookup, offers?: TmdbOffers) {
+  if (
+    !offers?.results ||
+    typeof offers.results !== "object" ||
+    Array.isArray(offers.results)
+  ) {
+    throw new Error("Invalid TMDB watch providers response");
+  }
+  const data = offers.results[params.region];
+  const free = mapProviders(data?.free, "free");
+  const ads = mapProviders(data?.ads, "ads").filter(
+    (ad) => !free.some((provider) => provider.id === ad.id)
+  );
+  const availability: WatchAvailability = {
+    region: params.region,
+    link: data?.link ?? null,
+    stream: mapProviders(data?.flatrate, "subscription"),
+    free: [...free, ...ads],
+    rent: mapProviders(data?.rent, "rent"),
+    buy: mapProviders(data?.buy, "buy"),
+  };
+  await cacheStore.set(
+    availabilityKey(params),
+    availability,
+    CACHE_TTL.TITLE_DETAIL
+  );
+  return availability;
+}
+
 function mapSummary(
   item: TmdbListItem,
   fallbackType?: MediaType
@@ -139,6 +177,10 @@ export class TmdbProvider implements StreamingProvider {
   readonly name = "tmdb" as const;
   private readonly apiKey: string;
   private readonly isBearerToken: boolean;
+  private readonly pendingOffers = new Map<
+    string,
+    Promise<WatchAvailability | null>
+  >();
 
   constructor(apiKey: string) {
     this.apiKey = apiKey.trim();
@@ -169,6 +211,7 @@ export class TmdbProvider implements StreamingProvider {
       next: { revalidate: 3600 },
     });
 
+    if (res.status === 404) throw new TmdbNotFound(path);
     if (!res.ok) {
       throw new Error(`TMDB request failed (${res.status}) for ${path}`);
     }
@@ -252,23 +295,33 @@ export class TmdbProvider implements StreamingProvider {
     return out;
   }
 
-  private async hasWatchOffers(
-    type: MediaType,
-    id: number,
-    region: RegionCode
-  ): Promise<boolean> {
+  async getAvailability(params: TitleLookup): Promise<WatchAvailability | null> {
+    const key = availabilityKey(params);
+    const cached = await cacheStore.get<WatchAvailability>(key);
+    if (cached) return cached;
+
+    const pending = this.pendingOffers.get(key);
+    if (pending) return pending;
+
+    const request = this.request<TmdbOffers>(
+      `/${params.type}/${params.id}/watch/providers`
+    )
+      .then((offers) => cacheAvailability(params, offers))
+      .catch((error) => {
+        if (error instanceof TmdbNotFound) return null;
+        throw error;
+      })
+      .finally(() => this.pendingOffers.delete(key));
+    this.pendingOffers.set(key, request);
+    return request;
+  }
+
+  private async hasWatchOffers(params: TitleLookup): Promise<boolean> {
     try {
-      const data = await this.request<{
-        results?: Record<string, TmdbRegionProvidersRaw>;
-      }>(`/${type}/${id}/watch/providers`);
-      const regional = data.results?.[region];
-      if (!regional) return false;
-      return Boolean(
-        (regional.flatrate && regional.flatrate.length > 0) ||
-          (regional.free && regional.free.length > 0) ||
-          (regional.ads && regional.ads.length > 0) ||
-          (regional.rent && regional.rent.length > 0) ||
-          (regional.buy && regional.buy.length > 0)
+      const offers = await this.getAvailability(params);
+      if (!offers) return false;
+      return [offers.stream, offers.free, offers.rent, offers.buy].some(
+        (providers) => providers.length > 0
       );
     } catch {
       return false;
@@ -387,7 +440,11 @@ export class TmdbProvider implements StreamingProvider {
     const checkBatch = backdropCandidates.slice(0, 12);
     const offerChecks = await Promise.all(
       checkBatch.map((item) =>
-        this.hasWatchOffers(item.mediaType, item.id, params.region)
+        this.hasWatchOffers({
+          type: item.mediaType,
+          id: item.id,
+          region: params.region,
+        })
       )
     );
 
@@ -470,41 +527,28 @@ export class TmdbProvider implements StreamingProvider {
     return { featured, featuredList, sections };
   }
 
-  async getTitleDetail(params: {
-    type: MediaType;
-    id: number;
-    region: RegionCode;
-  }): Promise<TitleDetail | null> {
+  async getTitleDetail(params: TitleLookup): Promise<TitleDetail | null> {
     try {
+      const key = availabilityKey(params);
+      const cached =
+        (await cacheStore.get<WatchAvailability>(key)) ??
+        (await this.pendingOffers.get(key));
       const data = await this.request<TmdbDetailRaw>(
         `/${params.type}/${params.id}`,
         {
           language: "en-US",
-          append_to_response: "watch/providers,recommendations,videos",
+          append_to_response: cached
+            ? "recommendations,videos"
+            : "watch/providers,recommendations,videos",
         }
       );
 
       const summary = mapSummary(data, params.type);
-      if (!summary) return null;
-
-      const regionData = data["watch/providers"]?.results?.[params.region];
-      const stream = mapProviders(regionData?.flatrate, "subscription");
-      const freeOnly = mapProviders(regionData?.free, "free");
-      const freeWithAds = mapProviders(regionData?.ads, "ads").filter(
-        (adProvider) => !freeOnly.some((f) => f.id === adProvider.id)
-      );
-      const free = [...freeOnly, ...freeWithAds];
-      const rent = mapProviders(regionData?.rent, "rent");
-      const buy = mapProviders(regionData?.buy, "buy");
-
-      const availability: WatchAvailability = {
-        region: params.region,
-        link: regionData?.link ?? null,
-        stream,
-        free,
-        rent,
-        buy,
-      };
+      if (!summary || data.id !== params.id || typeof summary.title !== "string") {
+        throw new Error("Invalid TMDB title response");
+      }
+      const availability =
+        cached ?? (await cacheAvailability(params, data["watch/providers"]));
 
       const recommendations = (data.recommendations?.results ?? [])
         .map((item) => mapSummary(item, params.type))
@@ -513,7 +557,7 @@ export class TmdbProvider implements StreamingProvider {
 
       return {
         ...summary,
-        streamProviderIds: stream.map((p) => p.id),
+        streamProviderIds: availability.stream.map((p) => p.id),
         tagline: data.tagline || null,
         runtimeMinutes:
           data.runtime ?? data.episode_run_time?.[0] ?? null,
@@ -529,8 +573,9 @@ export class TmdbProvider implements StreamingProvider {
         recommendations,
         availability,
       };
-    } catch {
-      return null;
+    } catch (error) {
+      if (error instanceof TmdbNotFound) return null;
+      throw error;
     }
   }
 }
