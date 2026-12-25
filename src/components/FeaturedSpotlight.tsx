@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   Bookmark,
@@ -14,9 +14,8 @@ import { getTmdbImageUrl, type TitleSummary } from "@/shared/schemas";
 import { getTitlePath } from "@/shared/seo";
 import { useWatchlist } from "@/components/PreferencesProvider";
 import {
-  playFlipMorph,
+  usePosterTarget,
   TransitionLink,
-  useViewTransition,
 } from "@/components/ViewTransitionProvider";
 import { BlurText } from "@/components/ui/BlurText";
 import { ShinyText } from "@/components/ui/ShinyText";
@@ -27,7 +26,6 @@ interface FeaturedSpotlightProps {
 
 export function FeaturedSpotlight({ titles }: FeaturedSpotlightProps) {
   const { hydrated, isInWatchlist, toggleWatchlist } = useWatchlist();
-  const { consumeMorph } = useViewTransition();
   const featuredPosterRef = useRef<HTMLAnchorElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -65,14 +63,7 @@ export function FeaturedSpotlight({ titles }: FeaturedSpotlightProps) {
       }
     : undefined;
 
-  useLayoutEffect(() => {
-    if (!activeFeaturedInstance) return;
-    const fromRect = consumeMorph("to-list", activeFeaturedInstance);
-    const el = featuredPosterRef.current;
-    if (!fromRect || !el) return;
-
-    playFlipMorph(el, fromRect);
-  }, [activeFeaturedInstance, consumeMorph]);
+  usePosterTarget(activeFeaturedInstance, featuredPosterRef);
 
   if (!active) return null;
 
@@ -242,6 +233,7 @@ export function FeaturedSpotlight({ titles }: FeaturedSpotlightProps) {
                     return (
                       <div
                         key={`${item.mediaType}-${item.id}`}
+                        data-active-poster={isActive ? "" : undefined}
                         className={`absolute inset-0 will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out ${
                           isActive
                             ? "z-10 scale-100 opacity-100"

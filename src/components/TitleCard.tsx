@@ -1,15 +1,14 @@
 "use client";
 
-import { memo, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { memo, useRef, type MouseEvent } from "react";
 import Image from "next/image";
 import { Bookmark, Check, Film, Star, Tv } from "lucide-react";
 import { getTmdbImageUrl, type TitleSummary } from "@/shared/schemas";
 import { getTitlePath } from "@/shared/seo";
 import { useServices, useWatchlist } from "@/components/PreferencesProvider";
 import {
-  playFlipMorph,
+  usePosterTarget,
   TransitionLink,
-  useViewTransition,
 } from "@/components/ViewTransitionProvider";
 
 interface TitleCardProps {
@@ -26,7 +25,6 @@ export const TitleCard = memo(function TitleCard({
 }: TitleCardProps) {
   const { hydrated, isInWatchlist, toggleWatchlist } = useWatchlist();
   const { selectedServiceIds } = useServices();
-  const { consumeMorph } = useViewTransition();
 
   const cardRef = useRef<HTMLDivElement>(null);
   const glareRef = useRef<HTMLDivElement>(null);
@@ -47,14 +45,7 @@ export const TitleCard = memo(function TitleCard({
     overview: title.overview,
   };
 
-  // Play reverse FLIP morph after parent page & carousel scroll positions are restored
-  useLayoutEffect(() => {
-    const fromRect = consumeMorph("to-list", instanceId);
-    const el = cardRef.current;
-    if (!fromRect || !el) return;
-
-    playFlipMorph(el, fromRect);
-  }, [consumeMorph, instanceId]);
+  usePosterTarget(instanceId, cardRef);
 
   const matchedMyServices =
     hydrated &&

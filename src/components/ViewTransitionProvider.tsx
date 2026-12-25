@@ -13,7 +13,9 @@ import {
 } from "react";
 import Link, { type LinkProps } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { MediaType } from "@/shared/schemas";
+import { getImageProps } from "next/image";
+import { preload } from "react-dom";
+import { getTmdbImageUrl, type MediaType } from "@/shared/schemas";
 
 export interface TransitionPreview {
   title: string;
@@ -25,83 +27,61 @@ export interface TransitionPreview {
   overview?: string;
 }
 
-export interface MorphRect {
-  src?: string;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+export const detailPosterSizes = "(max-width: 640px) 112px, (max-width: 768px) 144px, 240px";
+
+function preloadPoster(path?: string | null) {
+  if (!path) return;
+  const src = getTmdbImageUrl(path, "w500");
+  if (!src) return;
+  const { props } = getImageProps({ src, alt: "", fill: true, sizes: detailPosterSizes });
+  preload(props.src, { as: "image", imageSrcSet: props.srcSet, imageSizes: props.sizes });
 }
 
-interface PendingMorph {
-  direction: "to-detail" | "to-list";
+interface Selection {
   posterKey: string;
-  instanceId: string | null;
-  rect: MorphRect;
-  timestamp: number;
+  instanceId: string;
+  preview: TransitionPreview;
 }
 
 interface ViewTransitionContextValue {
   transitionPreview: TransitionPreview | null;
-  lastInstanceId: string | null;
   lastPosterKey: string | null;
   lastReturnUrl: string;
-  startMorphToDetail: (params: {
-    posterKey: string;
-    instanceId: string;
-    rect: MorphRect;
-    preview: TransitionPreview;
-  }) => void;
-  startMorphToList: (rect: MorphRect) => void;
-  consumeMorph: (
-    direction: "to-detail" | "to-list",
-    matchKey: string
-  ) => MorphRect | null;
+  startMorphToDetail: (source: HTMLElement, selection: Selection) => void;
+  startMorphToList: (source: HTMLElement) => void;
 }
 
 const ViewTransitionContext = createContext<ViewTransitionContextValue>({
   transitionPreview: null,
-  lastInstanceId: null,
   lastPosterKey: null,
   lastReturnUrl: "/",
   startMorphToDetail: () => {},
   startMorphToList: () => {},
-  consumeMorph: () => null,
 });
 
 interface PosterFlight {
-  key?: string;
-  target: HTMLElement;
+  key: string;
+  attach: (target: HTMLElement) => void;
   cancel: () => void;
 }
 
 let flight: PosterFlight | null = null;
 
-export function playFlipMorph(
-  el: HTMLElement,
-  from: MorphRect | null,
-  key?: string
-) {
-  // The loading fallback can be replaced by the detail page during the flight.
-  if (!from) {
-    if (flight && key && flight.key === key) {
-      flight.target.style.visibility = "";
-      flight.target = el;
-      el.style.visibility = "hidden";
-    }
-    return;
-  }
+export function usePosterTarget(key: string | null, ref: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    if (ref.current && flight?.key === key) flight.attach(ref.current);
+  }, [key, ref]);
+}
 
-  flight?.cancel();
-  el.style.visibility = "";
-  if (
-    !from.src || !from.width || !from.height ||
-    typeof el.animate !== "function" ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) return;
+function flyPoster(source: HTMLElement, from: DOMRect, to: DOMRect, key: string) {
+  const image = source.querySelector<HTMLImageElement>("[data-active-poster] img")
+    ?? source.querySelector("img");
+  if (!image?.naturalWidth || !from.width || !from.height || !to.width ||
+      typeof source.animate !== "function" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   const flyer = document.createElement("img");
-  flyer.src = from.src;
+  flyer.src = image.currentSrc || image.src;
   flyer.alt = "";
   Object.assign(flyer.style, {
     position: "fixed",
@@ -116,61 +96,69 @@ export function playFlipMorph(
     pointerEvents: "none",
     transformOrigin: "top left",
   });
+  document.body.appendChild(flyer);
+  source.style.visibility = "hidden";
 
-  let animation: Animation | undefined;
-  const current: PosterFlight = {
+  const dx = to.left - from.left;
+  const dy = to.top - from.top;
+  const sx = to.width / from.width;
+  const sy = to.height / from.height;
+  const animation = flyer.animate(
+    [
+      { transform: "translate(0, 0) scale(1)" },
+      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+    ],
+    { duration: 380, easing: "cubic-bezier(0.25, 0.75, 0.25, 1)", fill: "forwards" }
+  );
+
+  let target: HTMLElement | undefined;
+  function cancel() {
+    if (flight?.cancel !== cancel) return;
+    flight = null;
+    clearTimeout(timeout);
+    window.removeEventListener("resize", cancel);
+    animation.cancel();
+    source.style.visibility = "";
+    if (target) target.style.visibility = "";
+    flyer.remove();
+  }
+
+  function handOff() {
+    if (!target?.isConnected || animation.playState !== "finished") return;
+    const destination = target;
+    const poster = destination.querySelector("img");
+    if (!poster || poster.complete) return cancel();
+    poster.decode().catch(() => {}).then(() => {
+      if (target === destination) cancel();
+    });
+  }
+
+  // The loading fallback and the final page can both mount during one flight.
+  flight = {
     key,
-    target: el,
-    cancel() {
-      if (flight !== current) return;
-      flight = null;
-      animation?.cancel();
-      current.target.style.visibility = "";
-      flyer.remove();
+    cancel,
+    attach(next) {
+      if (target) target.style.visibility = "";
+      target = next;
+      target.style.visibility = "hidden";
+      handOff();
     },
   };
-  flight = current;
-  el.style.visibility = "hidden";
-  document.body.appendChild(flyer);
-
-  // Next restores scroll after child layout effects. Measure in viewport coordinates then.
-  requestAnimationFrame(() => {
-    if (flight !== current) return;
-    const to = current.target.getBoundingClientRect();
-    if (!to.width || !to.height) return current.cancel();
-    const dx = to.left - from.left;
-    const dy = to.top - from.top;
-    const sx = to.width / from.width;
-    const sy = to.height / from.height;
-    animation = flyer.animate(
-      [
-        { transform: "translate(0, 0) scale(1)" },
-        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-      ],
-      { duration: 380, easing: "cubic-bezier(0.25, 0.75, 0.25, 1)", fill: "forwards" }
-    );
-    animation.oncancel = current.cancel;
-    animation.onfinish = () => {
-      const image = current.target.querySelector("img");
-      if (!image || image.complete) return current.cancel();
-      const timeout = window.setTimeout(current.cancel, 800);
-      image.decode().catch(() => {}).finally(() => {
-        clearTimeout(timeout);
-        current.cancel();
-      });
-    };
-  });
+  const timeout = window.setTimeout(cancel, 1800);
+  window.addEventListener("resize", cancel);
+  animation.onfinish = handOff;
+  animation.oncancel = cancel;
 }
 
 export function ViewTransitionProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [transitionPreview, setTransitionPreview] =
     useState<TransitionPreview | null>(null);
-  const [lastInstanceId, setLastInstanceId] = useState<string | null>(null);
   const [lastPosterKey, setLastPosterKey] = useState<string | null>(null);
   const [lastReturnUrl, setLastReturnUrl] = useState<string>("/");
 
-  const pendingMorphRef = useRef<PendingMorph | null>(null);
+  const detailSlot = useRef<HTMLDivElement>(null);
+  const returnSlot = useRef<{ key: string; rect: DOMRect } | null>(null);
   const savedScrollYRef = useRef<number | null>(null);
   const savedReturnPathRef = useRef<string>("/");
   const shouldRestoreScrollRef = useRef(false);
@@ -178,13 +166,13 @@ export function ViewTransitionProvider({ children }: { children: ReactNode }) {
   // Also restore scroll when using the browser Back button
   useEffect(() => {
     const handlePopState = () => {
+      flight?.cancel();
       shouldRestoreScrollRef.current = true;
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  // Restore saved scroll position BEFORE child useLayoutEffect runs reverse FLIP morph
   useLayoutEffect(() => {
     if (pathname === savedReturnPathRef.current && shouldRestoreScrollRef.current) {
       shouldRestoreScrollRef.current = false;
@@ -198,87 +186,50 @@ export function ViewTransitionProvider({ children }: { children: ReactNode }) {
     }
   }, [pathname]);
 
-  const startMorphToDetail = useCallback(
-    (params: {
-      posterKey: string;
-      instanceId: string;
-      rect: MorphRect;
-      preview: TransitionPreview;
-    }) => {
-      if (typeof window !== "undefined") {
-        savedScrollYRef.current = window.scrollY;
-        savedReturnPathRef.current = window.location.pathname;
-        setLastReturnUrl(
-          `${window.location.pathname}${window.location.search}`
-        );
-      }
-      setTransitionPreview(params.preview);
-      setLastInstanceId(params.instanceId);
-      setLastPosterKey(params.posterKey);
-      pendingMorphRef.current = {
-        direction: "to-detail",
-        posterKey: params.posterKey,
-        instanceId: params.instanceId,
-        rect: params.rect,
-        timestamp: Date.now(),
-      };
-    },
-    []
-  );
+  const startMorphToDetail = useCallback((source: HTMLElement, selection: Selection) => {
+    const rect = source.getBoundingClientRect();
+    // The card can be tilted and enlarged on hover. Return to its resting bounds.
+    const width = source.offsetWidth;
+    const height = source.offsetHeight;
+    const restingRect = new DOMRect(
+      rect.left + (rect.width - width) / 2,
+      rect.top + (rect.height - height) / 2,
+      width,
+      height
+    );
+    returnSlot.current = source.querySelector("img") && width
+      ? { key: selection.instanceId, rect: restingRect }
+      : null;
+    if (detailSlot.current) {
+      flyPoster(source, rect, detailSlot.current.getBoundingClientRect(), selection.posterKey);
+    }
+    savedScrollYRef.current = window.scrollY;
+    savedReturnPathRef.current = window.location.pathname;
+    setLastReturnUrl(window.location.pathname + window.location.search);
+    setTransitionPreview(selection.preview);
+    setLastPosterKey(selection.posterKey);
+  }, []);
 
-  const startMorphToList = useCallback(
-    (rect: MorphRect) => {
-      shouldRestoreScrollRef.current = true;
-      if (!lastPosterKey) return;
-      pendingMorphRef.current = {
-        direction: "to-list",
-        posterKey: lastPosterKey,
-        instanceId: lastInstanceId,
-        rect,
-        timestamp: Date.now(),
-      };
-    },
-    [lastInstanceId, lastPosterKey]
-  );
-
-  const consumeMorph = useCallback(
-    (direction: "to-detail" | "to-list", matchKey: string): MorphRect | null => {
-      const pending = pendingMorphRef.current;
-      if (!pending) return null;
-
-      // Expire stale morphs after 4 seconds
-      if (Date.now() - pending.timestamp > 4000) {
-        pendingMorphRef.current = null;
-        return null;
-      }
-
-      if (pending.direction !== direction) return null;
-
-      const matches =
-        direction === "to-detail"
-          ? pending.posterKey === matchKey
-          : pending.instanceId === matchKey;
-
-      if (!matches) return null;
-
-      pendingMorphRef.current = null;
-      return pending.rect;
-    },
-    []
-  );
+  const startMorphToList = useCallback((source: HTMLElement) => {
+    shouldRestoreScrollRef.current = true;
+    const slot = returnSlot.current;
+    if (slot) flyPoster(source, source.getBoundingClientRect(), slot.rect, slot.key);
+  }, []);
 
   return (
     <ViewTransitionContext.Provider
       value={{
         transitionPreview,
-        lastInstanceId,
         lastPosterKey,
         lastReturnUrl,
         startMorphToDetail,
         startMorphToList,
-        consumeMorph,
       }}
     >
+      {/* Mirror the detail grid before the route mounts. */}
+      <div aria-hidden="true" className="pointer-events-none invisible fixed inset-x-0 top-[132px] mx-auto max-w-6xl px-4 sm:top-[140px] sm:px-6 md:top-[144px]">
+        <div ref={detailSlot} className="aspect-[2/3] w-[112px] sm:w-[144px] md:w-[240px]" />
+      </div>
       {children}
     </ViewTransitionContext.Provider>
   );
@@ -312,14 +263,23 @@ export function TransitionLink({
   morphBack = false,
   onClick,
   onMouseEnter,
+  onFocus,
+  onPointerDown,
   children,
   ...rest
 }: TransitionLinkProps) {
   const router = useRouter();
   const { startMorphToDetail, startMorphToList } = useViewTransition();
 
+  const attachPoster = useCallback((el: HTMLAnchorElement | null) => {
+    if (el?.querySelector("img") && instanceId && flight?.key === instanceId) {
+      flight.attach(el);
+    }
+  }, [instanceId]);
+
   const handleMouseEnter = (e: MouseEvent<HTMLAnchorElement>) => {
     onMouseEnter?.(e);
+    preloadPoster(preview?.posterPath);
     router.prefetch(href);
   };
 
@@ -338,29 +298,28 @@ export function TransitionLink({
 
     flight?.cancel();
     const el = sourceRef?.current ?? e.currentTarget;
-    const image = el.querySelector("img");
-    const domRect = el.getBoundingClientRect();
-    const rect: MorphRect = {
-      src: image?.currentSrc || image?.src,
-      left: domRect.left,
-      top: domRect.top,
-      width: domRect.width,
-      height: domRect.height,
-    };
-
     if (morphBack) {
-      startMorphToList(rect);
+      startMorphToList(el);
     } else if (posterKey && instanceId && preview) {
-      startMorphToDetail({ posterKey, instanceId, rect, preview });
+      preloadPoster(preview.posterPath);
+      startMorphToDetail(el, { posterKey, instanceId, preview });
     }
-    // Let Next.js <Link> navigate normally — zero browser freeze!
   };
 
   return (
     <Link
       href={href}
+      ref={sourceRef ? undefined : attachPoster}
       scroll={morphBack ? false : rest.scroll}
       onMouseEnter={handleMouseEnter}
+      onFocus={(event) => {
+        onFocus?.(event);
+        preloadPoster(preview?.posterPath);
+      }}
+      onPointerDown={(event) => {
+        onPointerDown?.(event);
+        preloadPoster(preview?.posterPath);
+      }}
       onClick={handleClick}
       {...rest}
     >
