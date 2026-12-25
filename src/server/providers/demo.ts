@@ -1,7 +1,6 @@
 import {
   POPULAR_SERVICES,
   type HomeSection,
-  type MediaType,
   type RegionCode,
   type SearchFilterType,
   type TitleDetail,
@@ -9,7 +8,7 @@ import {
   type TrendingWindow,
   type WatchProvider,
 } from "@/shared/schemas";
-import type { StreamingProvider } from "./types";
+import type { StreamingProvider, TitleLookup } from "./types";
 
 const byId = new Map<number, WatchProvider>(
   POPULAR_SERVICES.map((s) => [
@@ -393,11 +392,11 @@ export class DemoProvider implements StreamingProvider {
     return { featured, featuredList, sections };
   }
 
-  async getTitleDetail(params: {
-    type: MediaType;
-    id: number;
-    region: RegionCode;
-  }): Promise<TitleDetail | null> {
+  async getAvailability(params: TitleLookup) {
+    return (await this.getTitleDetail(params))?.availability ?? null;
+  }
+
+  async getTitleDetail(params: TitleLookup): Promise<TitleDetail | null> {
     const found = DEMO_CATALOG.find(
       (item) => item.id === params.id && item.mediaType === params.type
     );

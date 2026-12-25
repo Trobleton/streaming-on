@@ -40,7 +40,7 @@ it("preserves genuine TMDB 404s", async () => {
 });
 
 it("shares the lightweight offer lookup across concurrent batches and separates regions", async () => {
-  const fetcher = vi.fn(async (url: string) => Response.json(offers));
+  const fetcher = vi.fn(async (_url: string) => Response.json(offers));
   vi.stubGlobal("fetch", fetcher);
   const path = "availability?items=movie:101&region=";
   const [ca, duplicate] = await Promise.all([request(path + "CA"), request(path + "CA")]);
@@ -73,4 +73,25 @@ it("retains successful offers and retries failed items without caching partial b
   fetcher.mockImplementation(async () => Response.json(offers));
   expect((await (await request(path)).json()).items["tv:103"].stream[0].id).toBe(8);
   expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("shares homepage offers with cards and avoids appending them again on detail", async () => {
+  const movie = { id: 105, title: "Featured", backdrop_path: "/poster.jpg" };
+  const fetcher = vi.fn(async (url: string) => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith("/watch/providers")) return Response.json(offers);
+    if (pathname.endsWith("/movie/105")) return Response.json(movie);
+    return Response.json({ results: pathname.includes("/trending/") ? [movie] : [] });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const home = await request("home?type=movie&region=CA");
+  expect((await home.json()).featured.id).toBe(105);
+  const batch = await request("availability?items=movie:105&region=CA");
+  expect((await batch.json()).items["movie:105"].stream[0].id).toBe(8);
+  const detail = await request("titles/movie/105?region=CA");
+  expect((await detail.json()).title.availability.stream[0].id).toBe(8);
+  const urls = fetcher.mock.calls.map(([url]) => new URL(url));
+  expect(urls.filter((url) => url.pathname.endsWith("/watch/providers"))).toHaveLength(1);
+  const title = urls.find((url) => url.pathname.endsWith("/movie/105"));
+  expect(title?.searchParams.get("append_to_response")).toBe("recommendations,videos");
 });

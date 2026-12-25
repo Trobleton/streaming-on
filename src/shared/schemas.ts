@@ -238,6 +238,7 @@ export const BatchAvailabilityResponseSchema = z.object({
   region: RegionCodeSchema,
   source: z.enum(["tmdb", "demo"]),
   items: z.record(z.string(), AvailabilitySnippetSchema),
+  failed: z.array(z.string()).optional(),
 });
 export type BatchAvailabilityResponse = z.infer<
   typeof BatchAvailabilityResponseSchema
