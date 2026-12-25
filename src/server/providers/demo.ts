@@ -319,6 +319,15 @@ export class DemoProvider implements StreamingProvider {
     const featured = pool[0] ?? null;
     const sections: HomeSection[] = [];
 
+    if (pool.length > 0) {
+      sections.push({
+        id: "trending",
+        title: "Trending today",
+        subtitle: "Most searched movies and shows right now",
+        items: pool,
+      });
+    }
+
     if (params.providerIds.length > 0) {
       const matching = pool.filter((item) =>
         item.streamProviderIds?.some((id) => params.providerIds.includes(id))
@@ -332,15 +341,6 @@ export class DemoProvider implements StreamingProvider {
           items: matching,
         });
       }
-    }
-
-    if (pool.length > 0) {
-      sections.push({
-        id: "trending",
-        title: "Trending today",
-        subtitle: "Most searched movies and shows right now",
-        items: pool,
-      });
     }
 
     if (params.type === "all" || params.type === "movie") {

@@ -324,6 +324,15 @@ export class TmdbProvider implements StreamingProvider {
 
     const sections: HomeSection[] = [];
 
+    if (trendingItems.length > 0) {
+      sections.push({
+        id: "trending",
+        title: "Trending today",
+        subtitle: "Most searched movies and shows right now",
+        items: trendingItems,
+      });
+    }
+
     const onYourServices =
       params.type === "movie"
         ? onServicesMovies
@@ -341,15 +350,6 @@ export class TmdbProvider implements StreamingProvider {
           ...item,
           streamProviderIds: params.providerIds,
         })),
-      });
-    }
-
-    if (trendingItems.length > 0) {
-      sections.push({
-        id: "trending",
-        title: "Trending today",
-        subtitle: "Most searched movies and shows right now",
-        items: trendingItems,
       });
     }
 
