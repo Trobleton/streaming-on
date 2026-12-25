@@ -63,12 +63,12 @@ export const CACHE_TTL = {
 } as const;
 
 const globalForCache = globalThis as unknown as {
-  __cueCacheStore?: CacheStore;
+  __streamingOnCacheStore?: CacheStore;
 };
 
 export const cacheStore: CacheStore =
-  globalForCache.__cueCacheStore ?? new MemoryCacheStore();
+  globalForCache.__streamingOnCacheStore ?? new MemoryCacheStore();
 
 if (process.env.NODE_ENV !== "production") {
-  globalForCache.__cueCacheStore = cacheStore;
+  globalForCache.__streamingOnCacheStore = cacheStore;
 }
