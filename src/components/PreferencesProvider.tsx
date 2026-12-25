@@ -50,6 +50,7 @@ interface PreferencesContextValue {
   // My Services
   selectedServiceIds: number[];
   toggleService: (serviceId: number) => void;
+  setServices: (serviceIds: number[]) => void;
   clearServices: () => void;
   // Region
   region: RegionCode;
@@ -222,6 +223,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [persistServices]
   );
 
+  const setServices = useCallback(
+    (serviceIds: number[]) => {
+      const unique = Array.from(new Set(serviceIds));
+      setSelectedServiceIds(unique);
+      persistServices(unique);
+    },
+    [persistServices]
+  );
+
   const clearServices = useCallback(() => {
     setSelectedServiceIds([]);
     persistServices([]);
@@ -238,6 +248,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       removeFromWatchlist,
       selectedServiceIds,
       toggleService,
+      setServices,
       clearServices,
       region,
       setRegion,
@@ -252,6 +263,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       removeFromWatchlist,
       selectedServiceIds,
       toggleService,
+      setServices,
       clearServices,
       region,
       setRegion,
@@ -295,9 +307,20 @@ export function useWatchlist() {
 }
 
 export function useServices() {
-  const { hydrated, selectedServiceIds, toggleService, clearServices } =
-    usePreferencesContext();
-  return { hydrated, selectedServiceIds, toggleService, clearServices };
+  const {
+    hydrated,
+    selectedServiceIds,
+    toggleService,
+    setServices,
+    clearServices,
+  } = usePreferencesContext();
+  return {
+    hydrated,
+    selectedServiceIds,
+    toggleService,
+    setServices,
+    clearServices,
+  };
 }
 
 export function useRegion() {
