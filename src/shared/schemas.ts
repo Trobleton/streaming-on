@@ -222,6 +222,22 @@ export const HomeFeedResponseSchema = z.object({
 });
 export type HomeFeedResponse = z.infer<typeof HomeFeedResponseSchema>;
 
+export const AvailabilitySnippetSchema = z.object({
+  stream: z.array(WatchProviderSchema),
+  free: z.array(WatchProviderSchema),
+  hasRentOrBuy: z.boolean(),
+});
+export type AvailabilitySnippet = z.infer<typeof AvailabilitySnippetSchema>;
+
+export const BatchAvailabilityResponseSchema = z.object({
+  region: RegionCodeSchema,
+  source: z.enum(["tmdb", "demo"]),
+  items: z.record(z.string(), AvailabilitySnippetSchema),
+});
+export type BatchAvailabilityResponse = z.infer<
+  typeof BatchAvailabilityResponseSchema
+>;
+
 export function getTmdbImageUrl(
   path: string | null,
   size: "w185" | "w342" | "w500" | "w780" | "w1280" | "original" = "w342"
