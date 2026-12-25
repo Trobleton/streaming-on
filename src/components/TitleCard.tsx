@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type MouseEvent } from "react";
+import { memo, useLayoutEffect, useRef, type MouseEvent } from "react";
 import Image from "next/image";
 import { Bookmark, Check, Film, Star, Tv } from "lucide-react";
 import { getTmdbImageUrl, type TitleSummary } from "@/shared/schemas";
@@ -20,7 +20,10 @@ interface TitleCardProps {
 
 const MAX_TILT_DEG = 7;
 
-export function TitleCard({ title, transitionScope = "grid" }: TitleCardProps) {
+export const TitleCard = memo(function TitleCard({
+  title,
+  transitionScope = "grid",
+}: TitleCardProps) {
   const { hydrated, isInWatchlist, toggleWatchlist } = useWatchlist();
   const { selectedServiceIds } = useServices();
   const { consumeMorph } = useViewTransition();
@@ -177,10 +180,10 @@ export function TitleCard({ title, transitionScope = "grid" }: TitleCardProps) {
               ? `Remove ${title.title} from watchlist`
               : `Add ${title.title} to watchlist`
           }
-          className={`absolute right-2.5 top-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md transition-colors ${
+          className={`absolute right-2.5 top-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
             saved
               ? "border-[#38BDF8] bg-[#38BDF8] text-[#0D1117]"
-              : "border-[#253041] bg-[#0D1117]/75 text-[#F1F5F9] hover:border-[#38BDF8] hover:text-[#38BDF8]"
+              : "border-[#253041] bg-[#0D1117]/85 text-[#F1F5F9] hover:border-[#38BDF8] hover:text-[#38BDF8]"
           }`}
         >
           {saved ? (
@@ -192,7 +195,7 @@ export function TitleCard({ title, transitionScope = "grid" }: TitleCardProps) {
 
         {/* Included with your services badge */}
         {matchedMyServices && (
-          <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 rounded-md bg-[#0D1117]/85 px-2 py-0.5 text-[11px] font-semibold text-[#34D399] ring-1 ring-[#34D399]/40 backdrop-blur-sm">
+          <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 rounded-md bg-[#0D1117]/90 px-2 py-0.5 text-[11px] font-semibold text-[#34D399] ring-1 ring-[#34D399]/40">
             On your services
           </span>
         )}
@@ -224,4 +227,4 @@ export function TitleCard({ title, transitionScope = "grid" }: TitleCardProps) {
       </div>
     </article>
   );
-}
+});
