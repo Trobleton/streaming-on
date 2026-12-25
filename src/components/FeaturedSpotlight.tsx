@@ -136,7 +136,7 @@ export function FeaturedSpotlight({ titles }: FeaturedSpotlightProps) {
                 <div className="flex h-7 items-center gap-2.5 overflow-hidden text-xs font-medium text-[#94A3B8]">
                   <span className="inline-flex shrink-0 items-center rounded-full border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-3 py-0.5">
                     <ShinyText
-                      text={`Trending #${safeIndex + 1}`}
+                      text={`Featured #${safeIndex + 1}`}
                       className="text-xs font-semibold"
                     />
                   </span>

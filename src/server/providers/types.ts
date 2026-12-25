@@ -27,7 +27,11 @@ export interface StreamingProvider {
     type: SearchFilterType;
     region: RegionCode;
     providerIds: number[];
-  }): Promise<{ featured: TitleSummary | null; sections: HomeSection[] }>;
+  }): Promise<{
+    featured: TitleSummary | null;
+    featuredList: TitleSummary[];
+    sections: HomeSection[];
+  }>;
 
   getTitleDetail(params: {
     type: MediaType;

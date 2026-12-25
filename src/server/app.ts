@@ -169,6 +169,7 @@ apiApp.get("/v1/home", async (c) => {
     region: regionResult.data,
     source: provider.name,
     featured: feed.featured,
+    featuredList: feed.featuredList,
     sections: feed.sections,
   };
 

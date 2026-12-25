@@ -218,6 +218,7 @@ export const HomeFeedResponseSchema = z.object({
   region: RegionCodeSchema,
   source: z.enum(["tmdb", "demo"]),
   featured: TitleSummarySchema.nullable(),
+  featuredList: z.array(TitleSummarySchema).optional(),
   sections: z.array(HomeSectionSchema),
 });
 export type HomeFeedResponse = z.infer<typeof HomeFeedResponseSchema>;
