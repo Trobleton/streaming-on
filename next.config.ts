@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 // PostHog reverse proxy target, e.g. the us or eu ingestion host
 const posthogHost = process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim().replace(/\/+$/, "");
 
-const nextConfig: NextConfig = {
+const config: NextConfig = {
   async rewrites() {
     if (!posthogHost) return [];
     const assetsHost = posthogHost.replace(".i.posthog.com", "-assets.i.posthog.com");
@@ -26,4 +27,9 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default function nextConfig(phase: string): NextConfig {
+  return {
+    ...config,
+    distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next",
+  };
+}
