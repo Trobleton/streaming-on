@@ -6,6 +6,7 @@ import { Check, X } from "lucide-react";
 import { Drawer } from "vaul";
 import { getTmdbImageUrl, POPULAR_SERVICES } from "@/shared/schemas";
 import { useServices } from "@/components/PreferencesProvider";
+import { trackEvent } from "@/lib/analytics";
 
 interface ServicesDrawerProps {
   open: boolean;
@@ -42,6 +43,14 @@ export function ServicesDrawer({ open, onOpenChange }: ServicesDrawerProps) {
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && !sameSelection(draftIds, selectedServiceIds)) {
       setServices(draftIds);
+      const serviceNames = POPULAR_SERVICES.filter((s) =>
+        draftIds.includes(s.id)
+      ).map((s) => s.shortName);
+      trackEvent("services_saved", {
+        service_count: draftIds.length,
+        service_names: serviceNames,
+        source: "drawer",
+      });
     }
     onOpenChange(nextOpen);
   };

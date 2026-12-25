@@ -16,6 +16,7 @@ import { useRegion, useServices } from "@/components/PreferencesProvider";
 import { SearchBar } from "@/components/SearchBar";
 import { TitleCard } from "@/components/TitleCard";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { trackEvent } from "@/lib/analytics";
 import {
   CLIENT_CACHE_TTL,
   getClientCache,
@@ -101,6 +102,12 @@ export function SearchClient({
       setResults(cached.results);
       setError(null);
       setLoading(false);
+      trackEvent("search_performed", {
+        media_filter: mediaFilter,
+        region,
+        query_length: trimmed.length,
+        result_count: cached.results.length,
+      });
       return;
     }
 
@@ -122,6 +129,12 @@ export function SearchClient({
         const data = (await res.json()) as SearchResponse;
         setClientCache(cacheKey, data, CLIENT_CACHE_TTL.SEARCH);
         setResults(data.results);
+        trackEvent("search_performed", {
+          media_filter: mediaFilter,
+          region,
+          query_length: trimmed.length,
+          result_count: data.results.length,
+        });
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
           setError("Could not reach the streaming catalog. Try again shortly.");

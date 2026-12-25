@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { AnalyticsProvider } from "@/components/AnalyticsProvider";
 import { Footer } from "@/components/Footer";
 import { Navbar } from "@/components/Navbar";
 import { PreferencesProvider } from "@/components/PreferencesProvider";
@@ -55,6 +56,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={plusJakarta.variable}>
       <body className="flex min-h-dvh flex-col bg-[#0D1117] text-[#F1F5F9]">
+        <AnalyticsProvider />
         <PreferencesProvider>
           <ViewTransitionProvider>
             <Navbar />

@@ -17,6 +17,7 @@ import {
   type WatchProvider,
 } from "@/shared/schemas";
 import { buildAvailabilitySummary } from "@/shared/seo";
+import { trackEvent } from "@/lib/analytics";
 
 interface WhereToWatchSectionProps {
   titleName: string;
@@ -358,6 +359,16 @@ export function WhereToWatchSection({
                         href={watchUrl}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={() =>
+                          trackEvent("watch_provider_clicked", {
+                            provider_id: entry.provider.id,
+                            provider_name: entry.provider.name,
+                            access_types: entry.offers,
+                            is_user_service: true,
+                            region: availability.region,
+                            title_name: titleName,
+                          })
+                        }
                         className={cardClasses}
                       >
                         {inner}
@@ -485,6 +496,16 @@ export function WhereToWatchSection({
                         href={watchUrl}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={() =>
+                          trackEvent("watch_provider_clicked", {
+                            provider_id: entry.provider.id,
+                            provider_name: entry.provider.name,
+                            access_types: entry.offers,
+                            is_user_service: entry.isUserService,
+                            region: availability.region,
+                            title_name: titleName,
+                          })
+                        }
                         title={`Open ${titleName} on ${entry.provider.name}`}
                         className={cardClass}
                       >

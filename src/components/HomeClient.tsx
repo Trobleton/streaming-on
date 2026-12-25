@@ -22,6 +22,7 @@ import { SearchBar } from "@/components/SearchBar";
 import { ServicesDrawer } from "@/components/ServicesDrawer";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { trackEvent } from "@/lib/analytics";
 import {
   CLIENT_CACHE_TTL,
   getClientCache,
@@ -357,7 +358,14 @@ export function HomeClient({
                       <button
                         key={service.id}
                         type="button"
-                        onClick={() => toggleService(service.id)}
+                        onClick={() => {
+                          toggleService(service.id);
+                          trackEvent("services_saved", {
+                            service_count: 1,
+                            service_names: [service.shortName],
+                            source: "onboarding",
+                          });
+                        }}
                         title={`Add ${service.name}`}
                         aria-label={`Add ${service.name}`}
                         className="group relative h-11 w-11 overflow-hidden rounded-xl border border-white/[0.12] bg-[#0B0F16] opacity-85 transition-all duration-150 hover:scale-105 hover:border-[#34D399]/70 hover:opacity-100 active:scale-95"

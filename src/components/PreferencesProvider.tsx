@@ -16,6 +16,7 @@ import {
   type RegionCode,
   type WatchlistItem,
 } from "@/shared/schemas";
+import { trackEvent } from "@/lib/analytics";
 
 const STORAGE_KEYS = {
   WATCHLIST: "cue:watchlist:v1",
@@ -143,7 +144,12 @@ export function PreferencesProvider({
   }, []);
 
   const setRegion = useCallback((next: RegionCode) => {
-    setRegionState(next);
+    setRegionState((prev) => {
+      if (prev !== next) {
+        trackEvent("region_changed", { from_region: prev, to_region: next });
+      }
+      return next;
+    });
     writeRegionCookie(next);
     try {
       localStorage.setItem(STORAGE_KEYS.REGION, next);
@@ -178,6 +184,11 @@ export function PreferencesProvider({
         const exists = prev.some(
           (item) => item.id === input.id && item.mediaType === input.mediaType
         );
+        trackEvent("watchlist_updated", {
+          action: exists ? "remove" : "add",
+          media_type: input.mediaType,
+          title_id: input.id,
+        });
         const next = exists
           ? prev.filter(
               (item) =>
@@ -205,6 +216,16 @@ export function PreferencesProvider({
   const toggleWatched = useCallback(
     (id: number, mediaType: MediaType) => {
       setWatchlist((prev) => {
+        const target = prev.find(
+          (item) => item.id === id && item.mediaType === mediaType
+        );
+        if (target) {
+          trackEvent("watchlist_updated", {
+            action: target.watched ? "mark_unwatched" : "mark_watched",
+            media_type: mediaType,
+            title_id: id,
+          });
+        }
         const next = prev.map((item) =>
           item.id === id && item.mediaType === mediaType
             ? { ...item, watched: !item.watched }
@@ -219,6 +240,11 @@ export function PreferencesProvider({
 
   const removeFromWatchlist = useCallback(
     (id: number, mediaType: MediaType) => {
+      trackEvent("watchlist_updated", {
+        action: "remove",
+        media_type: mediaType,
+        title_id: id,
+      });
       setWatchlist((prev) => {
         const next = prev.filter(
           (item) => !(item.id === id && item.mediaType === mediaType)
